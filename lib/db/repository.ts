@@ -1,11 +1,14 @@
-import { desc, eq, asc, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AppDb } from "./client";
 import {
     exercises,
+    workoutMenuItems,
+    workoutMenus,
     workoutSets,
     type ExerciseRow,
     type MuscleGroup,
     type TrackingType,
+    type WorkoutMenuRow,
     type WorkoutSetRow,
 } from "./schema";
 import { normalizeDateKey } from "@/lib/date";
@@ -401,4 +404,251 @@ export function toWorkoutEntry(row: WorkoutSetWithExercise): WorkoutEntry {
         trackingType: row.trackingType,
         durationSec: row.durationSec,
     };
+}
+
+export type WorkoutMenuItemWithExercise = {
+    id: number;
+    menuId: number;
+    exerciseId: number;
+    position: number;
+    exerciseName: string;
+    muscleGroup: MuscleGroup | null;
+    trackingType: TrackingType;
+};
+
+export type WorkoutMenuWithItems = WorkoutMenuRow & {
+    items: WorkoutMenuItemWithExercise[];
+};
+
+export type CreateWorkoutMenuInput = {
+    name: string;
+    exerciseIds: number[];
+};
+
+export type UpdateWorkoutMenuInput = {
+    name?: string;
+    exerciseIds?: number[];
+};
+
+function dedupePositiveIds(ids: number[]): number[] {
+    const seen = new Set<number>();
+    const result: number[] = [];
+    for (const id of ids) {
+        if (!Number.isInteger(id) || id <= 0) {
+            throw new Error("Invalid exercise id in menu");
+        }
+        if (!seen.has(id)) {
+            seen.add(id);
+            result.push(id);
+        }
+    }
+    return result;
+}
+
+async function assertStrengthExercisesExist(
+    db: AppDb,
+    exerciseIds: number[],
+): Promise<void> {
+    if (exerciseIds.length === 0) {
+        throw new Error("Select at least one exercise for the menu");
+    }
+
+    const found = await db
+        .select({
+            id: exercises.id,
+            name: exercises.name,
+            trackingType: exercises.trackingType,
+        })
+        .from(exercises)
+        .where(inArray(exercises.id, exerciseIds));
+
+    if (found.length !== exerciseIds.length) {
+        throw new Error("One or more selected exercises were not found");
+    }
+
+    const cardio = found.find((e) => e.trackingType === "cardio");
+    if (cardio) {
+        throw new Error(
+            `Menus only support strength exercises ("${cardio.name}" is cardio)`,
+        );
+    }
+}
+
+export async function listWorkoutMenus(
+    db: AppDb,
+): Promise<WorkoutMenuWithItems[]> {
+    const menus = await db
+        .select()
+        .from(workoutMenus)
+        .orderBy(asc(workoutMenus.name));
+
+    if (menus.length === 0) return [];
+
+    const itemRows = await db
+        .select({
+            id: workoutMenuItems.id,
+            menuId: workoutMenuItems.menuId,
+            exerciseId: workoutMenuItems.exerciseId,
+            position: workoutMenuItems.position,
+            exerciseName: exercises.name,
+            muscleGroup: exercises.muscleGroup,
+            trackingType: exercises.trackingType,
+        })
+        .from(workoutMenuItems)
+        .innerJoin(exercises, eq(workoutMenuItems.exerciseId, exercises.id))
+        .orderBy(asc(workoutMenuItems.position), asc(workoutMenuItems.id));
+
+    const itemsByMenu = new Map<number, WorkoutMenuItemWithExercise[]>();
+    for (const row of itemRows) {
+        const list = itemsByMenu.get(row.menuId) ?? [];
+        list.push(row);
+        itemsByMenu.set(row.menuId, list);
+    }
+
+    return menus.map((menu) => ({
+        ...menu,
+        items: itemsByMenu.get(menu.id) ?? [],
+    }));
+}
+
+export async function getWorkoutMenuById(
+    db: AppDb,
+    id: number,
+): Promise<WorkoutMenuWithItems | null> {
+    const [menu] = await db
+        .select()
+        .from(workoutMenus)
+        .where(eq(workoutMenus.id, id))
+        .limit(1);
+
+    if (!menu) return null;
+
+    const items = await db
+        .select({
+            id: workoutMenuItems.id,
+            menuId: workoutMenuItems.menuId,
+            exerciseId: workoutMenuItems.exerciseId,
+            position: workoutMenuItems.position,
+            exerciseName: exercises.name,
+            muscleGroup: exercises.muscleGroup,
+            trackingType: exercises.trackingType,
+        })
+        .from(workoutMenuItems)
+        .innerJoin(exercises, eq(workoutMenuItems.exerciseId, exercises.id))
+        .where(eq(workoutMenuItems.menuId, id))
+        .orderBy(asc(workoutMenuItems.position), asc(workoutMenuItems.id));
+
+    return { ...menu, items };
+}
+
+export async function createWorkoutMenu(
+    db: AppDb,
+    input: CreateWorkoutMenuInput,
+): Promise<WorkoutMenuWithItems> {
+    const name = input.name.trim();
+    if (!name) {
+        throw new Error("Menu name is required");
+    }
+
+    const exerciseIds = dedupePositiveIds(input.exerciseIds);
+    await assertStrengthExercisesExist(db, exerciseIds);
+
+    const [created] = await db
+        .insert(workoutMenus)
+        .values({ name })
+        .returning();
+
+    await db.insert(workoutMenuItems).values(
+        exerciseIds.map((exerciseId, position) => ({
+            menuId: created.id,
+            exerciseId,
+            position,
+        })),
+    );
+
+    const hydrated = await getWorkoutMenuById(db, created.id);
+    if (!hydrated) {
+        throw new Error("Failed to load created menu");
+    }
+    return hydrated;
+}
+
+export async function updateWorkoutMenu(
+    db: AppDb,
+    id: number,
+    patch: UpdateWorkoutMenuInput,
+): Promise<WorkoutMenuWithItems | null> {
+    const existing = await getWorkoutMenuById(db, id);
+    if (!existing) return null;
+
+    let trimmedName: string | undefined;
+    if (patch.name !== undefined) {
+        trimmedName = patch.name.trim();
+        if (!trimmedName) {
+            throw new Error("Menu name cannot be empty");
+        }
+    }
+
+    let exerciseIds: number[] | undefined;
+    if (patch.exerciseIds !== undefined) {
+        exerciseIds = dedupePositiveIds(patch.exerciseIds);
+        await assertStrengthExercisesExist(db, exerciseIds);
+    }
+
+    if (trimmedName !== undefined) {
+        await db
+            .update(workoutMenus)
+            .set({ name: trimmedName })
+            .where(eq(workoutMenus.id, id));
+    }
+
+    if (exerciseIds !== undefined) {
+        await db
+            .delete(workoutMenuItems)
+            .where(eq(workoutMenuItems.menuId, id));
+
+        await db.insert(workoutMenuItems).values(
+            exerciseIds.map((exerciseId, position) => ({
+                menuId: id,
+                exerciseId,
+                position,
+            })),
+        );
+    }
+
+    return getWorkoutMenuById(db, id);
+}
+
+export async function deleteWorkoutMenu(
+    db: AppDb,
+    id: number,
+): Promise<boolean> {
+    const deleted = await db
+        .delete(workoutMenus)
+        .where(eq(workoutMenus.id, id))
+        .returning({ id: workoutMenus.id });
+
+    return deleted.length > 0;
+}
+
+export async function getLastSessionsForExercises(
+    db: AppDb,
+    exerciseIds: number[],
+): Promise<Record<number, { date: string; sets: WorkoutSetRow[] } | null>> {
+    const uniqueIds = Array.from(new Set(exerciseIds));
+    const entries = await Promise.all(
+        uniqueIds.map(async (exerciseId) => {
+            const session = await getLastSessionForExercise(db, exerciseId);
+            return [exerciseId, session] as const;
+        }),
+    );
+
+    const result: Record<
+        number,
+        { date: string; sets: WorkoutSetRow[] } | null
+    > = {};
+    for (const [exerciseId, session] of entries) {
+        result[exerciseId] = session;
+    }
+    return result;
 }

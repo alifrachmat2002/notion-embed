@@ -6,6 +6,7 @@ import {
     Activity,
     CheckCircle2,
     Dumbbell,
+    ListChecks,
     Plus,
     Search,
     Trash2,
@@ -14,6 +15,7 @@ import {
 import { formatLocalDateKey } from "@/lib/date";
 import type {
     ExerciseWithRecency,
+    WorkoutMenuWithItems,
     WorkoutSetWithExercise,
 } from "@/lib/db/repository";
 import {
@@ -43,6 +45,16 @@ type LastSessionPayload = {
     }[];
 };
 
+type MenuExerciseDraft = {
+    exerciseId: number;
+    exerciseName: string;
+    muscleGroup: MuscleGroup | null;
+    trackingType: Exclude<TrackingType, "cardio">;
+    included: boolean;
+    prefillDate: string | null;
+    sets: SetDraft[];
+};
+
 function makeDraft(overrides: Partial<Omit<SetDraft, "key">> = {}): SetDraft {
     return {
         key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -61,23 +73,32 @@ const STRENGTH_TRACKING_OPTIONS: { value: Exclude<TrackingType, "cardio">; label
 export function QuickLogClient({
     initialExercises,
     initialRecentSets,
+    initialMenus = [],
+    preferredMenuId = null,
+    onOpenMenuManager,
     onSelectSet,
     headerActions,
 }: {
     initialExercises: ExerciseWithRecency[];
     initialRecentSets: WorkoutSetWithExercise[];
+    initialMenus?: WorkoutMenuWithItems[];
+    preferredMenuId?: number | null;
+    onOpenMenuManager?: (startCreating?: boolean) => void;
     onSelectSet?: (set: WorkoutSetWithExercise) => void;
     headerActions?: React.ReactNode;
 }) {
     const router = useRouter();
     const { authenticated, openUnlockModal } = useAuth();
 
-    const [mode, setMode] = useState<"strength" | "cardio">("strength");
+    const [mode, setMode] = useState<"menu" | "strength" | "cardio">(() =>
+        initialMenus.length > 0 ? "menu" : "strength",
+    );
     const [date, setDate] = useState(() => formatLocalDateKey());
     const [exercises, setExercises] =
         useState<ExerciseWithRecency[]>(initialExercises);
     const [recentSets, setRecentSets] =
         useState<WorkoutSetWithExercise[]>(initialRecentSets);
+    const menus = initialMenus;
 
     // Sync when parent server props refresh (e.g. after edit/delete in Ticket 05)
     useEffect(() => {
@@ -87,6 +108,29 @@ export function QuickLogClient({
     useEffect(() => {
         setRecentSets(initialRecentSets);
     }, [initialRecentSets]);
+
+    // Menu state
+    const [selectedMenuId, setSelectedMenuId] = useState<number | null>(
+        () => initialMenus[0]?.id ?? null,
+    );
+    const [menuDrafts, setMenuDrafts] = useState<MenuExerciseDraft[]>([]);
+    const [loadedMenuSignature, setLoadedMenuSignature] = useState<string>("");
+
+    const effectiveSelectedMenuId = useMemo(() => {
+        if (
+            selectedMenuId !== null &&
+            menus.some((m) => m.id === selectedMenuId)
+        ) {
+            return selectedMenuId;
+        }
+        if (
+            preferredMenuId !== null &&
+            menus.some((m) => m.id === preferredMenuId)
+        ) {
+            return preferredMenuId;
+        }
+        return menus[0]?.id ?? null;
+    }, [menus, selectedMenuId, preferredMenuId]);
 
     // Strength state
     const [search, setSearch] = useState("");
@@ -140,6 +184,168 @@ export function QuickLogClient({
             strengthExercises.find((e) => e.id === selectedExerciseId) ?? null,
         [strengthExercises, selectedExerciseId],
     );
+
+    const selectedMenu = useMemo(
+        () => menus.find((m) => m.id === effectiveSelectedMenuId) ?? null,
+        [menus, effectiveSelectedMenuId],
+    );
+
+    const selectedMenuSignature = useMemo(() => {
+        if (!selectedMenu) return "";
+        return `${selectedMenu.id}:${selectedMenu.items.map((i) => `${i.exerciseId}:${i.exerciseName}:${i.trackingType}`).join(",")}`;
+    }, [selectedMenu]);
+
+    const loadingMenuPrefill =
+        Boolean(selectedMenu) && loadedMenuSignature !== selectedMenuSignature;
+
+    // Auto pre-fill every exercise in the selected menu from its last logged session
+    useEffect(() => {
+        if (!selectedMenu) {
+            return;
+        }
+        let cancelled = false;
+        const signature = selectedMenuSignature;
+
+        const buildDrafts = (
+            sessions: Record<number, LastSessionPayload | null>,
+        ): MenuExerciseDraft[] =>
+            selectedMenu.items
+                .filter(
+                    (
+                        item,
+                    ): item is typeof item & {
+                        trackingType: Exclude<TrackingType, "cardio">;
+                    } => item.trackingType !== "cardio",
+                )
+                .map((item) => {
+                    const session = sessions[item.exerciseId] ?? null;
+                    const setsForExercise =
+                        session && session.sets.length > 0
+                            ? session.sets.map((s) =>
+                                  makeDraft({
+                                      weightKg:
+                                          s.weightKg !== null
+                                              ? String(s.weightKg)
+                                              : "",
+                                      reps:
+                                          s.reps !== null ? String(s.reps) : "",
+                                      durationSec:
+                                          s.durationSec !== null
+                                              ? String(s.durationSec)
+                                              : "",
+                                  }),
+                              )
+                            : [makeDraft()];
+                    return {
+                        exerciseId: item.exerciseId,
+                        exerciseName: item.exerciseName,
+                        muscleGroup: item.muscleGroup,
+                        trackingType: item.trackingType,
+                        included: true,
+                        prefillDate:
+                            session && session.sets.length > 0
+                                ? session.date
+                                : null,
+                        sets: setsForExercise,
+                    };
+                });
+
+        fetch(`/api/menus/${selectedMenu.id}/last-sessions`, {
+            cache: "no-store",
+        })
+            .then((res) => (res.ok ? res.json() : null))
+            .then(
+                (
+                    data: {
+                        sessions: Record<number, LastSessionPayload | null>;
+                    } | null,
+                ) => {
+                    if (cancelled) return;
+                    setMenuDrafts(buildDrafts(data?.sessions ?? {}));
+                    setLoadedMenuSignature(signature);
+                },
+            )
+            .catch(() => {
+                if (!cancelled) {
+                    setMenuDrafts(buildDrafts({}));
+                    setLoadedMenuSignature(signature);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMenuSignature]);
+
+    const includedMenuExercises = useMemo(
+        () => menuDrafts.filter((d) => d.included),
+        [menuDrafts],
+    );
+
+    const totalMenuSets = useMemo(
+        () =>
+            includedMenuExercises.reduce((sum, d) => sum + d.sets.length, 0),
+        [includedMenuExercises],
+    );
+
+    function handleToggleMenuExercise(exerciseId: number) {
+        setMenuDrafts((prev) =>
+            prev.map((d) =>
+                d.exerciseId === exerciseId
+                    ? { ...d, included: !d.included }
+                    : d,
+            ),
+        );
+    }
+
+    function handleAddMenuSet(exerciseId: number) {
+        setMenuDrafts((prev) =>
+            prev.map((d) => {
+                if (d.exerciseId !== exerciseId) return d;
+                const last = d.sets[d.sets.length - 1];
+                const nextSet = last
+                    ? makeDraft({
+                          weightKg: last.weightKg,
+                          reps: last.reps,
+                          durationSec: last.durationSec,
+                      })
+                    : makeDraft();
+                return { ...d, sets: [...d.sets, nextSet] };
+            }),
+        );
+    }
+
+    function handleRemoveMenuSet(exerciseId: number, key: string) {
+        setMenuDrafts((prev) =>
+            prev.map((d) => {
+                if (d.exerciseId !== exerciseId || d.sets.length <= 1) return d;
+                return {
+                    ...d,
+                    sets: d.sets.filter((s) => s.key !== key),
+                };
+            }),
+        );
+    }
+
+    function handleUpdateMenuSet(
+        exerciseId: number,
+        key: string,
+        field: "weightKg" | "reps" | "durationSec",
+        value: string,
+    ) {
+        setMenuDrafts((prev) =>
+            prev.map((d) => {
+                if (d.exerciseId !== exerciseId) return d;
+                return {
+                    ...d,
+                    sets: d.sets.map((s) =>
+                        s.key === key ? { ...s, [field]: value } : s,
+                    ),
+                };
+            }),
+        );
+    }
 
     // Auto pre-fill from last session whenever selected exercise changes
     useEffect(() => {
@@ -287,30 +493,48 @@ export function QuickLogClient({
         setConfirmation(null);
 
         const payload =
-            mode === "strength"
+            mode === "menu"
                 ? {
-                      mode: "strength",
+                      mode: "menu",
                       date,
-                      exerciseId: selectedExerciseId,
-                      sets: sets.map((s, idx) => ({
-                          weightKg:
-                              s.weightKg === "" ? null : Number(s.weightKg),
-                          reps: s.reps === "" ? null : Number(s.reps),
-                          durationSec:
-                              s.durationSec === ""
-                                  ? null
-                                  : Number(s.durationSec),
-                          notes: idx === 0 ? strengthNotes : null,
+                      items: includedMenuExercises.map((ex) => ({
+                          exerciseId: ex.exerciseId,
+                          sets: ex.sets.map((s) => ({
+                              weightKg:
+                                  s.weightKg === "" ? null : Number(s.weightKg),
+                              reps: s.reps === "" ? null : Number(s.reps),
+                              durationSec:
+                                  s.durationSec === ""
+                                      ? null
+                                      : Number(s.durationSec),
+                              notes: null,
+                          })),
                       })),
                   }
-                : {
-                      mode: "cardio",
-                      date,
-                      distanceKm: Number(distanceKm),
-                      durationMin: Number(durationMin),
-                      runType,
-                      notes: cardioNotes,
-                  };
+                : mode === "strength"
+                  ? {
+                        mode: "strength",
+                        date,
+                        exerciseId: selectedExerciseId,
+                        sets: sets.map((s, idx) => ({
+                            weightKg:
+                                s.weightKg === "" ? null : Number(s.weightKg),
+                            reps: s.reps === "" ? null : Number(s.reps),
+                            durationSec:
+                                s.durationSec === ""
+                                    ? null
+                                    : Number(s.durationSec),
+                            notes: idx === 0 ? strengthNotes : null,
+                        })),
+                    }
+                  : {
+                        mode: "cardio",
+                        date,
+                        distanceKm: Number(distanceKm),
+                        durationMin: Number(durationMin),
+                        runType,
+                        notes: cardioNotes,
+                    };
 
         setSubmitting(true);
         try {
@@ -342,7 +566,11 @@ export function QuickLogClient({
                 );
             }
 
-            if (mode === "strength") {
+            if (mode === "menu") {
+                setConfirmation(
+                    `Logged ${createdSets.length} ${createdSets.length === 1 ? "set" : "sets"} across ${includedMenuExercises.length} ${includedMenuExercises.length === 1 ? "exercise" : "exercises"}${selectedMenu ? ` (${selectedMenu.name})` : ""}.`,
+                );
+            } else if (mode === "strength") {
                 setStrengthNotes("");
                 setConfirmation(
                     `Logged ${createdSets.length} ${createdSets.length === 1 ? "set" : "sets"} of ${selectedExercise?.name ?? "exercise"}.`,
@@ -363,6 +591,8 @@ export function QuickLogClient({
     }, [
         mode,
         date,
+        includedMenuExercises,
+        selectedMenu,
         selectedExerciseId,
         sets,
         strengthNotes,
@@ -412,6 +642,24 @@ export function QuickLogClient({
                         <button
                             type="button"
                             role="tab"
+                            aria-selected={mode === "menu"}
+                            onClick={() => {
+                                setMode("menu");
+                                setError(null);
+                            }}
+                            className={[
+                                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
+                                mode === "menu"
+                                    ? "bg-active-wash text-strong"
+                                    : "text-muted hover:text-strong",
+                            ].join(" ")}
+                        >
+                            <ListChecks className="h-4 w-4" />
+                            Menu
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
                             aria-selected={mode === "strength"}
                             onClick={() => {
                                 setMode("strength");
@@ -425,7 +673,7 @@ export function QuickLogClient({
                             ].join(" ")}
                         >
                             <Dumbbell className="h-4 w-4" />
-                            Strength
+                            Exercise
                         </button>
                         <button
                             type="button"
@@ -458,7 +706,311 @@ export function QuickLogClient({
                     </label>
                 </div>
 
-                {mode === "strength" ? (
+                {mode === "menu" ? (
+                    <div className="space-y-4">
+                        {menus.length === 0 ? (
+                            <div className="space-y-3 rounded-lg border border-dashed border-border p-5 text-center">
+                                <p className="text-sm font-medium text-strong">
+                                    No workout menus yet
+                                </p>
+                                <p className="text-xs text-muted">
+                                    Create a menu like Push Day, Leg Day, or
+                                    Shoulder Day to log all exercises at once.
+                                </p>
+                                {onOpenMenuManager ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => onOpenMenuManager(true)}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-background transition hover:opacity-90"
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Create your first menu
+                                    </button>
+                                ) : null}
+                            </div>
+                        ) : (
+                            <>
+                                {/* Menu picker */}
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-medium tracking-wide text-muted uppercase">
+                                            Menu
+                                        </span>
+                                        {onOpenMenuManager ? (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onOpenMenuManager(true)
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent transition hover:bg-accent-soft"
+                                            >
+                                                <Plus className="h-3.5 w-3.5" />
+                                                New menu
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {menus.map((m) => {
+                                            const active =
+                                                m.id ===
+                                                effectiveSelectedMenuId;
+                                            return (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedMenuId(m.id);
+                                                        setError(null);
+                                                    }}
+                                                    className={[
+                                                        "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition",
+                                                        active
+                                                            ? "border-accent bg-accent-soft text-strong"
+                                                            : "border-border bg-control text-muted hover:text-strong",
+                                                    ].join(" ")}
+                                                >
+                                                    <span>{m.name}</span>
+                                                    <span className="text-[10px] tabular-nums text-faint">
+                                                        {m.items.length}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {loadingMenuPrefill ? (
+                                    <p className="py-4 text-center text-xs text-muted">
+                                        Loading last session sets…
+                                    </p>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {menuDrafts.map((ex) => (
+                                            <div
+                                                key={ex.exerciseId}
+                                                className={[
+                                                    "rounded-lg border border-border bg-background/40 p-3 transition",
+                                                    ex.included
+                                                        ? ""
+                                                        : "opacity-60",
+                                                ].join(" ")}
+                                            >
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <label className="flex cursor-pointer items-center gap-2.5">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                ex.included
+                                                            }
+                                                            onChange={() =>
+                                                                handleToggleMenuExercise(
+                                                                    ex.exerciseId,
+                                                                )
+                                                            }
+                                                            aria-label={`Include ${ex.exerciseName}`}
+                                                            className="h-4 w-4 rounded border-border accent-accent"
+                                                        />
+                                                        <span className="text-sm font-medium text-strong">
+                                                            {ex.exerciseName}
+                                                        </span>
+                                                        <span className="rounded-full bg-soft-wash px-2 py-0.5 text-[11px] capitalize text-muted">
+                                                            {ex.trackingType}
+                                                        </span>
+                                                    </label>
+
+                                                    {!ex.included ? (
+                                                        <span className="text-xs text-faint">
+                                                            Skipped
+                                                        </span>
+                                                    ) : ex.prefillDate ? (
+                                                        <span className="text-xs text-accent tabular-nums">
+                                                            Last:{" "}
+                                                            {ex.prefillDate}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs text-faint">
+                                                            First log
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {ex.included ? (
+                                                    <div className="mt-3 space-y-2">
+                                                        {ex.sets.map(
+                                                            (row, idx) => (
+                                                                <div
+                                                                    key={
+                                                                        row.key
+                                                                    }
+                                                                    className="flex items-center gap-2"
+                                                                >
+                                                                    <span className="w-7 text-center text-xs font-medium text-muted tabular-nums">
+                                                                        #
+                                                                        {idx +
+                                                                            1}
+                                                                    </span>
+
+                                                                    {ex.trackingType ===
+                                                                    "weighted" ? (
+                                                                        <>
+                                                                            <div className="flex-1">
+                                                                                <input
+                                                                                    type="number"
+                                                                                    inputMode="decimal"
+                                                                                    step="0.5"
+                                                                                    min="0"
+                                                                                    aria-label={`${ex.exerciseName} set ${idx + 1} weight (kg)`}
+                                                                                    placeholder="Weight (kg)"
+                                                                                    value={
+                                                                                        row.weightKg
+                                                                                    }
+                                                                                    onChange={(
+                                                                                        e,
+                                                                                    ) =>
+                                                                                        handleUpdateMenuSet(
+                                                                                            ex.exerciseId,
+                                                                                            row.key,
+                                                                                            "weightKg",
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        )
+                                                                                    }
+                                                                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
+                                                                                />
+                                                                            </div>
+                                                                            <div className="flex-1">
+                                                                                <input
+                                                                                    type="number"
+                                                                                    inputMode="numeric"
+                                                                                    step="1"
+                                                                                    min="1"
+                                                                                    aria-label={`${ex.exerciseName} set ${idx + 1} reps`}
+                                                                                    placeholder="Reps"
+                                                                                    value={
+                                                                                        row.reps
+                                                                                    }
+                                                                                    onChange={(
+                                                                                        e,
+                                                                                    ) =>
+                                                                                        handleUpdateMenuSet(
+                                                                                            ex.exerciseId,
+                                                                                            row.key,
+                                                                                            "reps",
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        )
+                                                                                    }
+                                                                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
+                                                                                />
+                                                                            </div>
+                                                                        </>
+                                                                    ) : null}
+
+                                                                    {ex.trackingType ===
+                                                                    "bodyweight" ? (
+                                                                        <div className="flex-1">
+                                                                            <input
+                                                                                type="number"
+                                                                                inputMode="numeric"
+                                                                                step="1"
+                                                                                min="1"
+                                                                                aria-label={`${ex.exerciseName} set ${idx + 1} reps`}
+                                                                                placeholder="Reps"
+                                                                                value={
+                                                                                    row.reps
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    handleUpdateMenuSet(
+                                                                                        ex.exerciseId,
+                                                                                        row.key,
+                                                                                        "reps",
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                    )
+                                                                                }
+                                                                                className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
+                                                                            />
+                                                                        </div>
+                                                                    ) : null}
+
+                                                                    {ex.trackingType ===
+                                                                    "timed" ? (
+                                                                        <div className="flex-1">
+                                                                            <input
+                                                                                type="number"
+                                                                                inputMode="numeric"
+                                                                                step="1"
+                                                                                min="1"
+                                                                                aria-label={`${ex.exerciseName} set ${idx + 1} duration (seconds)`}
+                                                                                placeholder="Hold duration (sec)"
+                                                                                value={
+                                                                                    row.durationSec
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    handleUpdateMenuSet(
+                                                                                        ex.exerciseId,
+                                                                                        row.key,
+                                                                                        "durationSec",
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                    )
+                                                                                }
+                                                                                className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
+                                                                            />
+                                                                        </div>
+                                                                    ) : null}
+
+                                                                    {ex.sets
+                                                                        .length >
+                                                                    1 ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                handleRemoveMenuSet(
+                                                                                    ex.exerciseId,
+                                                                                    row.key,
+                                                                                )
+                                                                            }
+                                                                            aria-label={`Remove ${ex.exerciseName} set ${idx + 1}`}
+                                                                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted transition hover:bg-danger-soft hover:text-danger"
+                                                                        >
+                                                                            <Trash2 className="h-4 w-4" />
+                                                                        </button>
+                                                                    ) : null}
+                                                                </div>
+                                                            ),
+                                                        )}
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleAddMenuSet(
+                                                                    ex.exerciseId,
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-control px-2.5 text-xs font-medium text-strong transition hover:bg-hover-wash"
+                                                        >
+                                                            <Plus className="h-3 w-3" />
+                                                            Add set
+                                                        </button>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                ) : mode === "strength" ? (
                     <div className="space-y-4">
                         {/* Searchable exercise picker */}
                         <div className="space-y-2">
@@ -904,15 +1456,25 @@ export function QuickLogClient({
                     type="submit"
                     disabled={
                         submitting ||
-                        (mode === "strength" && !selectedExercise)
+                        (mode === "strength" && !selectedExercise) ||
+                        (mode === "menu" &&
+                            (!selectedMenu ||
+                                loadingMenuPrefill ||
+                                includedMenuExercises.length === 0))
                     }
                     className="h-11 w-full rounded-xl bg-accent px-4 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-50"
                 >
                     {submitting
                         ? "Saving…"
-                        : mode === "strength"
-                          ? `Save ${sets.length} ${sets.length === 1 ? "Set" : "Sets"}`
-                          : "Save Run"}
+                        : mode === "menu"
+                          ? !selectedMenu
+                              ? "Select a Menu"
+                              : includedMenuExercises.length === 0
+                                ? "Include at least 1 exercise"
+                                : `Save ${totalMenuSets} ${totalMenuSets === 1 ? "Set" : "Sets"} (${includedMenuExercises.length} ${includedMenuExercises.length === 1 ? "Exercise" : "Exercises"})`
+                          : mode === "strength"
+                            ? `Save ${sets.length} ${sets.length === 1 ? "Set" : "Sets"}`
+                            : "Save Run"}
                 </button>
             </form>
 

@@ -147,8 +147,93 @@ export async function POST(request: Request) {
         );
     }
 
+    if (mode === "menu") {
+        const date =
+            typeof body.date === "string" ? normalizeDateKey(body.date) : null;
+        if (!date) {
+            return NextResponse.json(
+                { error: "A valid date (YYYY-MM-DD) is required" },
+                { status: 400 },
+            );
+        }
+
+        if (!Array.isArray(body.items) || body.items.length === 0) {
+            return NextResponse.json(
+                { error: "Include at least one exercise to log" },
+                { status: 400 },
+            );
+        }
+
+        const setsToInsert: {
+            date: string;
+            exerciseId: number;
+            weightKg: number | null;
+            reps: number | null;
+            durationSec: number | null;
+            notes: string | null;
+        }[] = [];
+
+        for (let i = 0; i < body.items.length; i += 1) {
+            const rawItem = body.items[i] as Record<string, unknown> | null;
+            if (!rawItem || typeof rawItem !== "object") {
+                return NextResponse.json(
+                    { error: `Exercise entry ${i + 1} is invalid` },
+                    { status: 400 },
+                );
+            }
+
+            const exerciseId = Number(rawItem.exerciseId);
+            if (!Number.isInteger(exerciseId) || exerciseId <= 0) {
+                return NextResponse.json(
+                    { error: `Exercise entry ${i + 1} has an invalid exercise` },
+                    { status: 400 },
+                );
+            }
+
+            const exercise = await getExerciseById(db, exerciseId);
+            if (!exercise) {
+                return NextResponse.json(
+                    { error: "Exercise not found" },
+                    { status: 404 },
+                );
+            }
+
+            const validated = validateStrengthSets(
+                exercise.trackingType,
+                rawItem.sets,
+            );
+            if (!validated.ok) {
+                return NextResponse.json(
+                    { error: `${exercise.name} — ${validated.error}` },
+                    { status: 400 },
+                );
+            }
+
+            for (const s of validated.sets) {
+                setsToInsert.push({
+                    date,
+                    exerciseId: exercise.id,
+                    weightKg: s.weightKg,
+                    reps: s.reps,
+                    durationSec: s.durationSec,
+                    notes: s.notes,
+                });
+            }
+        }
+
+        const created = await createWorkoutSets(db, setsToInsert);
+        const joined = await Promise.all(
+            created.map((row) => getWorkoutSetById(db, row.id)),
+        );
+
+        return NextResponse.json(
+            { sets: joined.filter((s) => s !== null) },
+            { status: 201 },
+        );
+    }
+
     return NextResponse.json(
-        { error: 'Mode must be "strength" or "cardio"' },
+        { error: 'Mode must be "menu", "strength", or "cardio"' },
         { status: 400 },
     );
 }

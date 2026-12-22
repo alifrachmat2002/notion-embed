@@ -4,11 +4,14 @@ A standalone, mobile-first fitness PWA backed by Turso (libSQL / SQLite) via Dri
 
 ## Architecture
 
-- **Persistence**: Relational SQLite schema (`exercises` and `workout_sets`) in `lib/db/schema.ts`, read directly by server components and API routes with no manual refresh or cache-revalidation layer.
-- **Auth**: Public read-only access across all views and `/embed/*` routes; write mutations (`POST`/`PATCH`/`DELETE` on `/api/workouts*` and `/api/exercises*`) require a single-user passphrase/PIN verified against `APP_PASSCODE_HASH` and stored in an HMAC-signed `httpOnly` cookie (`SESSION_SECRET`).
+- **Persistence**: Relational SQLite schema (`exercises`, `workout_sets`, `workout_menus`, and `workout_menu_items`) in `lib/db/schema.ts`, read directly by server components and API routes with no manual refresh or cache-revalidation layer.
+- **Auth**: Public read-only access across all views and `/embed/*` routes; write mutations (`POST`/`PATCH`/`DELETE` on `/api/workouts*`, `/api/exercises*`, and `/api/menus*`) require a single-user passphrase/PIN verified against `APP_PASSCODE_HASH` and stored in an HMAC-signed `httpOnly` cookie (`SESSION_SECRET`).
 - **One-time migration**: `npm run import:notion` imports historical Notion records idempotently (deduplicated by `external_id`) with `--dry-run` preview. Notion is not queried at application runtime.
 
 ## Language
+
+**Menu**:
+A named, ordered list of strength exercises (e.g. *Push Day*, *Shoulder Day*, *Leg Day*) saved in `workout_menus` / `workout_menu_items` to speed up logging on `/log`. Selecting a menu pre-fills each exercise from its last logged session, lets the user adjust sets/reps/weight or skip individual exercises, and saves normal `workout_sets` rows in one batch.
 
 **Dashboard**:
 A full-page analytics view built from one shell: a title, a row of page-level controls, a row of stat cards, and titled panels below. `/strength` and `/cardio` are the two dashboards — `/` (`Overview`), `/log`, and `/embed/*` are not dashboards.

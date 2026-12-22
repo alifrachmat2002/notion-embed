@@ -27,6 +27,19 @@ export const SCHEMA_STATEMENTS = [
     )`,
     `CREATE INDEX IF NOT EXISTS idx_workout_sets_date ON workout_sets(date)`,
     `CREATE INDEX IF NOT EXISTS idx_workout_sets_exercise_id ON workout_sets(exercise_id)`,
+    `CREATE TABLE IF NOT EXISTS workout_menus (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS workout_menu_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        menu_id INTEGER NOT NULL REFERENCES workout_menus(id) ON DELETE CASCADE,
+        exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        UNIQUE(menu_id, exercise_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_workout_menu_items_menu_id ON workout_menu_items(menu_id)`,
 ] as const;
 
 export async function initSchema(client: Client): Promise<void> {
