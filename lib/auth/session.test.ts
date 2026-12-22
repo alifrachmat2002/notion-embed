@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadEnvConfig } from "@next/env";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
     createSessionToken,
@@ -38,16 +42,53 @@ afterEach(() => {
 describe("passphrase hashing and verification", () => {
     it("verifies scrypt salted hashes and rejects wrong passcodes", () => {
         const hash = hashPasscode("my-gym-pin-99");
+        expect(hash.startsWith("scrypt:")).toBe(true);
+        expect(hash).not.toContain("$");
         expect(verifyPasscode("my-gym-pin-99", hash)).toBe(true);
         expect(verifyPasscode("wrong-pin", hash)).toBe(false);
         expect(verifyPasscode("", hash)).toBe(false);
     });
 
-    it("supports sha256 hex hashes", () => {
+    it("survives Next.js .env loading without $ variable expansion", () => {
+        const dir = mkdtempSync(join(tmpdir(), "auth-env-test-"));
+        try {
+            const hash = hashPasscode("fitlog");
+            writeFileSync(join(dir, ".env"), `APP_PASSCODE_HASH=${hash}\n`);
+            delete process.env.APP_PASSCODE_HASH;
+            const { combinedEnv } = loadEnvConfig(
+                dir,
+                true,
+                { info() {}, error() {} },
+                true,
+            );
+            expect(combinedEnv.APP_PASSCODE_HASH).toBe(hash);
+            expect(
+                verifyPasscode("fitlog", combinedEnv.APP_PASSCODE_HASH),
+            ).toBe(true);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("remains backwards-compatible with $-delimited scrypt hashes", () => {
+        const colonHash = hashPasscode("fitlog");
+        const dollarHash = colonHash.replaceAll(":", "$");
+        expect(verifyPasscode("fitlog", dollarHash)).toBe(true);
+        expect(verifyPasscode("wrong", dollarHash)).toBe(false);
+    });
+
+    it("supports sha256 hex hashes with colon, dollar, or no prefix", () => {
         const digest = createHash("sha256").update("1357").digest("hex");
         expect(verifyPasscode("1357", digest)).toBe(true);
+        expect(verifyPasscode("1357", `sha256:${digest}`)).toBe(true);
         expect(verifyPasscode("1357", `sha256$${digest}`)).toBe(true);
         expect(verifyPasscode("0000", digest)).toBe(false);
+    });
+
+    it("rejects malformed hashes without throwing", () => {
+        expect(verifyPasscode("fitlog", "scrypt")).toBe(false);
+        expect(verifyPasscode("fitlog", "scrypt:abc:xyz")).toBe(false);
+        expect(verifyPasscode("fitlog", "scrypt:abcd:123")).toBe(false);
     });
 });
 
@@ -155,5 +196,27 @@ describe("HTTP auth boundary", () => {
             exercise: { name: string };
         };
         expect(created.exercise.name).toBe("Overhead Press");
+    });
+
+    it("returns 500 when APP_PASSCODE_HASH is missing or malformed (e.g. $-expanded)", async () => {
+        delete process.env.APP_PASSCODE_HASH;
+        const missingRes = await postSession(
+            new Request("http://localhost/api/auth/session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ passcode: "2468" }),
+            }),
+        );
+        expect(missingRes.status).toBe(500);
+
+        process.env.APP_PASSCODE_HASH = "scrypt";
+        const malformedRes = await postSession(
+            new Request("http://localhost/api/auth/session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ passcode: "2468" }),
+            }),
+        );
+        expect(malformedRes.status).toBe(500);
     });
 });

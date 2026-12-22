@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "import:notion": "tsx scripts/import-notion.ts"
+    "import:notion": "tsx scripts/import-notion.ts",
+    "hash:passcode": "tsx scripts/hash-passcode.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

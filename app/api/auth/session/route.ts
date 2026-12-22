@@ -3,6 +3,7 @@ import { isRequestAuthenticated } from "@/lib/auth/guard";
 import {
     createSessionToken,
     getSessionCookieOptions,
+    isPasscodeHashConfigured,
     SESSION_COOKIE_NAME,
     verifyPasscode,
 } from "@/lib/auth/session";
@@ -22,6 +23,13 @@ export async function POST(request: Request) {
             { error: "Invalid request body" },
             { status: 400 },
         );
+    }
+
+    if (!isPasscodeHashConfigured()) {
+        const error = process.env.APP_PASSCODE_HASH?.trim()
+            ? "Server authentication is misconfigured (invalid APP_PASSCODE_HASH format; use scrypt:<salt>:<hash> without $ characters)"
+            : "Server authentication is not configured (APP_PASSCODE_HASH is missing)";
+        return NextResponse.json({ error }, { status: 500 });
     }
 
     const passcode = typeof body.passcode === "string" ? body.passcode : "";
