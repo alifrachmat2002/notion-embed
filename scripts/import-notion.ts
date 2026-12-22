@@ -7,7 +7,7 @@ import {
     formatImportReport,
     type NotionWorkoutRecord,
 } from "@/lib/import/notion-import";
-import { parseWorkoutPage } from "@/lib/notion";
+import { parseWorkoutPage } from "@/lib/import/notion-parser";
 
 function loadEnvFile(filename: string): void {
     const fullPath = resolve(process.cwd(), filename);

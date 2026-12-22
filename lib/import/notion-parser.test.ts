@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkoutPage } from "./notion";
+import { parseWorkoutPage } from "./notion-parser";
 
 /**
  * Shaped like a real Notion page from the fitness log. Most parse failures here
