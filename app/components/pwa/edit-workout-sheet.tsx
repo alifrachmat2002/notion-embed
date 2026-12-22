@@ -3,8 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2, X } from "lucide-react";
 import type { WorkoutSetWithExercise } from "@/lib/db/repository";
+import {
+    durationPartsToSeconds,
+    EMPTY_DURATION_PARTS,
+    isDurationPartsEmpty,
+    secondsToDurationParts,
+    type DurationParts,
+} from "@/lib/cardio/duration";
 import { RUN_TYPES, type RunType } from "@/lib/db/schema";
 import { useAuth } from "./auth-provider";
+import { DurationHmsInput } from "./duration-hms-input";
 
 export function EditWorkoutSheet({
     set,
@@ -23,7 +31,8 @@ export function EditWorkoutSheet({
     const [weightKg, setWeightKg] = useState("");
     const [reps, setReps] = useState("");
     const [durationSec, setDurationSec] = useState("");
-    const [durationMin, setDurationMin] = useState("");
+    const [cardioDuration, setCardioDuration] =
+        useState<DurationParts>(EMPTY_DURATION_PARTS);
     const [distanceKm, setDistanceKm] = useState("");
     const [workoutType, setWorkoutType] = useState("");
     const [notes, setNotes] = useState("");
@@ -39,11 +48,7 @@ export function EditWorkoutSheet({
         setWeightKg(set.weightKg !== null ? String(set.weightKg) : "");
         setReps(set.reps !== null ? String(set.reps) : "");
         setDurationSec(set.durationSec !== null ? String(set.durationSec) : "");
-        setDurationMin(
-            set.durationSec !== null
-                ? String(Number((set.durationSec / 60).toFixed(2)))
-                : "",
-        );
+        setCardioDuration(secondsToDurationParts(set.durationSec));
         setDistanceKm(set.distanceKm !== null ? String(set.distanceKm) : "");
         setWorkoutType(set.workoutType ?? "");
         setNotes(set.notes ?? "");
@@ -70,10 +75,19 @@ export function EditWorkoutSheet({
             body.durationSec = durationSec === "" ? null : Number(durationSec);
         } else if (set.trackingType === "cardio") {
             body.distanceKm = distanceKm === "" ? null : Number(distanceKm);
-            body.durationSec =
-                durationMin === ""
-                    ? null
-                    : Math.round(Number(durationMin) * 60);
+            if (isDurationPartsEmpty(cardioDuration)) {
+                body.durationSec = null;
+            } else {
+                const parsedSec = durationPartsToSeconds(cardioDuration);
+                if (parsedSec === null) {
+                    setError(
+                        "Enter a valid duration (minutes and seconds between 0 and 59).",
+                    );
+                    setSaving(false);
+                    return;
+                }
+                body.durationSec = parsedSec;
+            }
             body.workoutType = workoutType || null;
         }
 
@@ -111,7 +125,7 @@ export function EditWorkoutSheet({
         weightKg,
         reps,
         durationSec,
-        durationMin,
+        cardioDuration,
         distanceKm,
         workoutType,
         openUnlockModal,
@@ -311,40 +325,27 @@ export function EditWorkoutSheet({
                                     ))}
                                 </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <label className="space-y-1">
-                                    <span className="text-xs font-medium text-muted">
-                                        Distance (km)
-                                    </span>
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.01"
-                                        min="0.01"
-                                        value={distanceKm}
-                                        onChange={(e) =>
-                                            setDistanceKm(e.target.value)
-                                        }
-                                        className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
-                                    />
-                                </label>
-                                <label className="space-y-1">
-                                    <span className="text-xs font-medium text-muted">
-                                        Duration (min)
-                                    </span>
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.1"
-                                        min="0.1"
-                                        value={durationMin}
-                                        onChange={(e) =>
-                                            setDurationMin(e.target.value)
-                                        }
-                                        className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
-                                    />
-                                </label>
-                            </div>
+                            <label className="block space-y-1">
+                                <span className="text-xs font-medium text-muted">
+                                    Distance (km)
+                                </span>
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.01"
+                                    min="0.01"
+                                    value={distanceKm}
+                                    onChange={(e) =>
+                                        setDistanceKm(e.target.value)
+                                    }
+                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
+                                />
+                            </label>
+                            <DurationHmsInput
+                                value={cardioDuration}
+                                onChange={setCardioDuration}
+                                size="md"
+                            />
                         </>
                     ) : null}
 

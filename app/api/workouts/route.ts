@@ -73,6 +73,7 @@ export async function POST(request: Request) {
         const result = validateCardioRun({
             date: body.date,
             distanceKm: body.distanceKm,
+            durationSec: body.durationSec,
             durationMin: body.durationMin,
             runType: body.runType,
             notes: body.notes,

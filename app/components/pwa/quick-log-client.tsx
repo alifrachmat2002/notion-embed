@@ -24,8 +24,14 @@ import {
     type RunType,
     type TrackingType,
 } from "@/lib/db/schema";
+import {
+    durationPartsToSeconds,
+    EMPTY_DURATION_PARTS,
+    type DurationParts,
+} from "@/lib/cardio/duration";
 import { formatPace } from "@/lib/cardio/format-pace";
 import { useAuth } from "./auth-provider";
+import { DurationHmsInput } from "./duration-hms-input";
 import { RecentWorkoutsFeed } from "./recent-workouts-feed";
 
 type SetDraft = {
@@ -158,7 +164,8 @@ export function QuickLogClient({
     // Cardio state
     const [runType, setRunType] = useState<RunType>("Easy Run");
     const [distanceKm, setDistanceKm] = useState("");
-    const [durationMin, setDurationMin] = useState("");
+    const [cardioDuration, setCardioDuration] =
+        useState<DurationParts>(EMPTY_DURATION_PARTS);
     const [cardioNotes, setCardioNotes] = useState("");
 
     // Feedback state
@@ -403,14 +410,23 @@ export function QuickLogClient({
         };
     }, [selectedExerciseId]);
 
+    const cardioDurationSec = useMemo(
+        () => durationPartsToSeconds(cardioDuration),
+        [cardioDuration],
+    );
+
     const livePace = useMemo(() => {
         const d = Number(distanceKm);
-        const m = Number(durationMin);
-        if (!Number.isFinite(d) || !Number.isFinite(m) || d <= 0 || m <= 0) {
+        if (
+            !Number.isFinite(d) ||
+            d <= 0 ||
+            cardioDurationSec === null ||
+            cardioDurationSec <= 0
+        ) {
             return null;
         }
-        return formatPace(m / d);
-    }, [distanceKm, durationMin]);
+        return formatPace(cardioDurationSec / 60 / d);
+    }, [distanceKm, cardioDurationSec]);
 
     function handleAddSet() {
         setSets((prev) => {
@@ -501,6 +517,13 @@ export function QuickLogClient({
         setError(null);
         setConfirmation(null);
 
+        if (mode === "cardio" && cardioDurationSec === null) {
+            setError(
+                "Enter a valid duration (minutes and seconds between 0 and 59).",
+            );
+            return;
+        }
+
         const payload =
             mode === "menu"
                 ? {
@@ -540,7 +563,7 @@ export function QuickLogClient({
                         mode: "cardio",
                         date,
                         distanceKm: Number(distanceKm),
-                        durationMin: Number(durationMin),
+                        durationSec: cardioDurationSec,
                         runType,
                         notes: cardioNotes,
                     };
@@ -587,7 +610,7 @@ export function QuickLogClient({
                 );
             } else {
                 setDistanceKm("");
-                setDurationMin("");
+                setCardioDuration(EMPTY_DURATION_PARTS);
                 setCardioNotes("");
                 setConfirmation(`Logged ${runType} (${distanceKm} km).`);
             }
@@ -605,7 +628,7 @@ export function QuickLogClient({
         sets,
         strengthNotes,
         distanceKm,
-        durationMin,
+        cardioDurationSec,
         runType,
         cardioNotes,
         selectedExercise?.name,
@@ -1391,7 +1414,7 @@ export function QuickLogClient({
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
                             <label className="space-y-1">
                                 <span className="text-xs font-medium text-muted">
                                     Distance (km)
@@ -1409,23 +1432,11 @@ export function QuickLogClient({
                                     className="h-11 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
                                 />
                             </label>
-                            <label className="space-y-1">
-                                <span className="text-xs font-medium text-muted">
-                                    Duration (min)
-                                </span>
-                                <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    step="0.1"
-                                    min="0.1"
-                                    placeholder="28.5"
-                                    value={durationMin}
-                                    onChange={(e) =>
-                                        setDurationMin(e.target.value)
-                                    }
-                                    className="h-11 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                />
-                            </label>
+                            <DurationHmsInput
+                                value={cardioDuration}
+                                onChange={setCardioDuration}
+                                size="lg"
+                            />
                         </div>
 
                         {livePace ? (

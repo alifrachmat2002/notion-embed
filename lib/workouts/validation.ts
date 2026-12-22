@@ -108,6 +108,7 @@ export function validateStrengthSets(
 export function validateCardioRun(input: {
     date?: unknown;
     distanceKm?: unknown;
+    durationSec?: unknown;
     durationMin?: unknown;
     runType?: unknown;
     notes?: unknown;
@@ -123,9 +124,23 @@ export function validateCardioRun(input: {
         return { ok: false, error: "Distance (km) must be greater than 0" };
     }
 
-    const durationMin = toFiniteNumber(input.durationMin);
-    if (durationMin === null || durationMin <= 0) {
-        return { ok: false, error: "Duration (min) must be greater than 0" };
+    let durationSec: number | null = null;
+    if (
+        input.durationSec !== undefined &&
+        input.durationSec !== null &&
+        input.durationSec !== ""
+    ) {
+        const parsedSec = toFiniteNumber(input.durationSec);
+        if (parsedSec === null || parsedSec <= 0) {
+            return { ok: false, error: "Duration must be greater than 0" };
+        }
+        durationSec = Math.round(parsedSec);
+    } else {
+        const durationMin = toFiniteNumber(input.durationMin);
+        if (durationMin === null || durationMin <= 0) {
+            return { ok: false, error: "Duration must be greater than 0" };
+        }
+        durationSec = Math.round(durationMin * 60);
     }
 
     const runType =
@@ -146,7 +161,7 @@ export function validateCardioRun(input: {
         run: {
             date,
             distanceKm,
-            durationSec: Math.round(durationMin * 60),
+            durationSec,
             workoutType: runType,
             notes,
         },
