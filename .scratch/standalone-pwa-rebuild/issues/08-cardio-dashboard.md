@@ -4,8 +4,8 @@
 
 **Blocked by:** 01: Database foundation & read-only Overview shell
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `Cardio` Dashboard reads live cardio records from Turso and renders period picker (28D / 90D / 180D / 365D / All), stat cards, Pace Progression scatter chart (colored by Run type + Unspecified run fallback, inverted pace axis, mark size scaled by distance), Weekly Distance bar chart, and Running Consistency calendar (with 5-year Selected year picker)
-- [ ] Existing cardio view-builder unit tests pass against records projected from the new database schema
-- [ ] Mobile layout, chart axes, legends, and tooltips read cleanly on phone viewports in both OS light and dark themes
+- [x] `Cardio` Dashboard reads live cardio records from Turso and renders period picker (28D / 90D / 180D / 365D / All), stat cards, Pace Progression scatter chart (colored by Run type + Unspecified run fallback, inverted pace axis, mark size scaled by distance), Weekly Distance bar chart, and Running Consistency calendar (with 5-year Selected year picker)
+- [x] Existing cardio view-builder unit tests pass against records projected from the new database schema
+- [x] Mobile layout, chart axes, legends, and tooltips read cleanly on phone viewports in both OS light and dark themes

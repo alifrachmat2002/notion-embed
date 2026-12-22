@@ -41,10 +41,15 @@ export default function CardioDashboard({
     const chartsEmpty = explain(view.unchartable);
 
     return (
-        <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pt-12">
-            <h1 className="text-xs tracking-[0.2em] text-faint uppercase">
-                Cardio Analytics
-            </h1>
+        <div className="flex w-full flex-col gap-5">
+            <header>
+                <h1 className="text-2xl font-semibold tracking-tight text-strong">
+                    Cardio
+                </h1>
+                <p className="mt-1 text-sm text-muted">
+                    Pace progression, weekly distance, and running consistency.
+                </p>
+            </header>
 
             <div className="flex flex-wrap items-center gap-2">
                 <PeriodPicker
@@ -84,20 +89,22 @@ export default function CardioDashboard({
                     />
                 }
             >
-                <ActivityCalendarWrapper
-                    data={view.calendar}
-                    loading={false}
-                    unit={{ one: "run", many: "runs" }}
-                />
+                <div className="overflow-x-auto pb-1">
+                    <ActivityCalendarWrapper
+                        data={view.calendar}
+                        loading={false}
+                        unit={{ one: "run", many: "runs" }}
+                    />
+                </div>
             </Panel>
-        </main>
+        </div>
     );
 }
 
 function explain(reason: CardioUnchartableReason | null): string | null {
     switch (reason) {
         case "no-distance":
-            return "No distance is recorded against these runs, so there is no pace to plot. Filling in the distance on Notion will populate this chart.";
+            return "No distance is recorded against these runs, so there is no pace to plot.";
         case "none-in-period":
             return "No runs in this period. Try a longer one.";
         default:
