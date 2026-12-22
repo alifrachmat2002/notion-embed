@@ -1,0 +1,154 @@
+import { NextResponse } from "next/server";
+import { requireWriteAuth } from "@/lib/auth/guard";
+import { normalizeDateKey } from "@/lib/date";
+import { getDb } from "@/lib/db/client";
+import {
+    createExercise,
+    createWorkoutSet,
+    createWorkoutSets,
+    getExerciseById,
+    getExerciseByName,
+    getRecentWorkouts,
+    getWorkoutSetById,
+} from "@/lib/db/repository";
+import {
+    validateCardioRun,
+    validateStrengthSets,
+} from "@/lib/workouts/validation";
+
+export async function GET(request: Request) {
+    const url = new URL(request.url);
+    const rawLimit = Number(url.searchParams.get("limit") ?? 30);
+    const limit =
+        Number.isInteger(rawLimit) && rawLimit > 0 && rawLimit <= 200
+            ? rawLimit
+            : 30;
+
+    const db = await getDb();
+    const workouts = await getRecentWorkouts(db, limit);
+    return NextResponse.json({ workouts });
+}
+
+export async function POST(request: Request) {
+    const denied = requireWriteAuth(request);
+    if (denied) return denied;
+
+    let body: Record<string, unknown>;
+    try {
+        body = (await request.json()) as Record<string, unknown>;
+    } catch {
+        return NextResponse.json(
+            { error: "Invalid JSON body" },
+            { status: 400 },
+        );
+    }
+
+    const db = await getDb();
+    const mode = body.mode;
+
+    if (mode === "cardio") {
+        const result = validateCardioRun({
+            date: body.date,
+            distanceKm: body.distanceKm,
+            durationMin: body.durationMin,
+            runType: body.runType,
+            notes: body.notes,
+        });
+        if (!result.ok) {
+            return NextResponse.json({ error: result.error }, { status: 400 });
+        }
+
+        let exercise =
+            typeof body.exerciseId === "number" &&
+            Number.isInteger(body.exerciseId)
+                ? await getExerciseById(db, body.exerciseId)
+                : await getExerciseByName(db, "Running");
+
+        if (!exercise) {
+            exercise = await createExercise(db, {
+                name: "Running",
+                muscleGroup: null,
+                trackingType: "cardio",
+            });
+        }
+
+        const created = await createWorkoutSet(db, {
+            date: result.run.date,
+            exerciseId: exercise.id,
+            workoutType: result.run.workoutType,
+            distanceKm: result.run.distanceKm,
+            durationSec: result.run.durationSec,
+            notes: result.run.notes,
+        });
+
+        const joined = await getWorkoutSetById(db, created.id);
+        return NextResponse.json(
+            { sets: joined ? [joined] : [] },
+            { status: 201 },
+        );
+    }
+
+    if (mode === "strength") {
+        const date =
+            typeof body.date === "string" ? normalizeDateKey(body.date) : null;
+        if (!date) {
+            return NextResponse.json(
+                { error: "A valid date (YYYY-MM-DD) is required" },
+                { status: 400 },
+            );
+        }
+
+        const exerciseId = Number(body.exerciseId);
+        if (!Number.isInteger(exerciseId) || exerciseId <= 0) {
+            return NextResponse.json(
+                { error: "Select an exercise" },
+                { status: 400 },
+            );
+        }
+
+        const exercise = await getExerciseById(db, exerciseId);
+        if (!exercise) {
+            return NextResponse.json(
+                { error: "Exercise not found" },
+                { status: 404 },
+            );
+        }
+
+        const validated = validateStrengthSets(
+            exercise.trackingType,
+            body.sets,
+        );
+        if (!validated.ok) {
+            return NextResponse.json(
+                { error: validated.error },
+                { status: 400 },
+            );
+        }
+
+        const created = await createWorkoutSets(
+            db,
+            validated.sets.map((s) => ({
+                date,
+                exerciseId: exercise.id,
+                weightKg: s.weightKg,
+                reps: s.reps,
+                durationSec: s.durationSec,
+                notes: s.notes,
+            })),
+        );
+
+        const joined = await Promise.all(
+            created.map((row) => getWorkoutSetById(db, row.id)),
+        );
+
+        return NextResponse.json(
+            { sets: joined.filter((s) => s !== null) },
+            { status: 201 },
+        );
+    }
+
+    return NextResponse.json(
+        { error: 'Mode must be "strength" or "cardio"' },
+        { status: 400 },
+    );
+}
