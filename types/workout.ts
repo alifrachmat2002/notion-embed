@@ -22,4 +22,9 @@ export type WorkoutEntry = {
      * unrecognised value the same as an absent one.
      */
     workoutType: string | null;
+    /** Present on records projected from the relational database. */
+    trackingType?: "weighted" | "bodyweight" | "timed" | "cardio";
+    /** Exact hold or run duration in seconds when stored in the relational database. */
+    durationSec?: number | null;
 };
+
