@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Database foundation & read-only Overview shell
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Muscle intensity calculation normalizes set counts by range length (weekly average) so 7D, 30D, and 90D Muscle ranges produce balanced 0–4 shading without saturating on longer ranges
-- [ ] Unit tests verify weekly-average Muscle intensity bucketing across 7D, 30D, and 90D ranges
-- [ ] Tapping a muscle group on touch devices selects/highlights it and shows its set count (and weekly average) in a viewport-safe callout that never clips off-screen; tapping again or outside dismisses it
-- [ ] Desktop hover interaction continues to work smoothly
-- [ ] Muscle Body Map renders inside the `Overview` tab with a 7D / 30D / 90D selector driving live client-side updates without full page reloads
+- [x] Muscle intensity calculation normalizes set counts by range length (weekly average) so 7D, 30D, and 90D Muscle ranges produce balanced 0–4 shading without saturating on longer ranges
+- [x] Unit tests verify weekly-average Muscle intensity bucketing across 7D, 30D, and 90D ranges
+- [x] Tapping a muscle group on touch devices selects/highlights it and shows its set count (and weekly average) in a viewport-safe callout that never clips off-screen; tapping again or outside dismisses it
+- [x] Desktop hover interaction continues to work smoothly
+- [x] Muscle Body Map renders inside the `Overview` tab with a 7D / 30D / 90D selector driving live client-side updates without full page reloads
