@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Database foundation & read-only Overview shell
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Passphrase/PIN is verified server-side against a hashed environment variable using constant-time comparison
-- [ ] Successful unlock issues an HMAC-signed `httpOnly` cookie (`SameSite=Lax`, `Secure` in production, 1-year max-age) and supports sign-out
-- [ ] Reusable server-side write guard rejects unauthenticated mutation requests with HTTP `401`
-- [ ] Unauthenticated users can still view `Overview`, `Strength`, `Cardio`, and read endpoints without being redirected to a login screen
-- [ ] Automated tests at the HTTP/action boundary cover valid login, invalid PIN rejection, cookie verification, `401` on protected writes, and `200` on public reads
+- [x] Passphrase/PIN is verified server-side against a hashed environment variable using constant-time comparison
+- [x] Successful unlock issues an HMAC-signed `httpOnly` cookie (`SameSite=Lax`, `Secure` in production, 1-year max-age) and supports sign-out
+- [x] Reusable server-side write guard rejects unauthenticated mutation requests with HTTP `401`
+- [x] Unauthenticated users can still view `Overview`, `Strength`, `Cardio`, and read endpoints without being redirected to a login screen
+- [x] Automated tests at the HTTP/action boundary cover valid login, invalid PIN rejection, cookie verification, `401` on protected writes, and `200` on public reads
