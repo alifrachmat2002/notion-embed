@@ -35,6 +35,12 @@ export async function GET(request: Request) {
         return NextResponse.json({ workouts });
     }
 
+    if (url.searchParams.get("all") === "1") {
+        const db = await getDb();
+        const workouts = await listWorkoutSets(db);
+        return NextResponse.json({ workouts });
+    }
+
     const rawLimit = Number(url.searchParams.get("limit") ?? 30);
     const limit =
         Number.isInteger(rawLimit) && rawLimit > 0 && rawLimit <= 200

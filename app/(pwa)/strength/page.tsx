@@ -1,13 +1,9 @@
-import { getDb } from "@/lib/db/client";
-import { listWorkoutSets, toWorkoutEntry } from "@/lib/db/repository";
+"use client";
+
+import { useWorkoutData } from "@/app/components/pwa/workout-data-provider";
 import AnalyticsDashboard from "@/app/components/analytics/analytics-dashboard";
 
-export const dynamic = "force-dynamic";
-
-export default async function StrengthPage() {
-    const db = await getDb();
-    const sets = await listWorkoutSets(db);
-    const workouts = sets.map(toWorkoutEntry);
-
-    return <AnalyticsDashboard workouts={workouts} />;
+export default function StrengthPage() {
+    const { workoutEntries } = useWorkoutData();
+    return <AnalyticsDashboard workouts={workoutEntries} />;
 }

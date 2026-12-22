@@ -1,21 +1,12 @@
-import { getDb } from "@/lib/db/client";
-import { listWorkoutSets, toWorkoutEntry } from "@/lib/db/repository";
+"use client";
+
+import { useWorkoutData } from "@/app/components/pwa/workout-data-provider";
 import { OverviewCalendar } from "@/app/components/pwa/overview-calendar";
 import { OverviewMuscleMap } from "@/app/components/pwa/overview-muscle-map";
 import { EditableRecentWorkouts } from "@/app/components/pwa/editable-recent-workouts";
 
-export const dynamic = "force-dynamic";
-
-export default async function OverviewPage() {
-    const db = await getDb();
-    const allSets = await listWorkoutSets(db);
-    const recentSets = allSets.slice(0, 30);
-    const workoutEntries = allSets.map(toWorkoutEntry);
-
-    const calendarEntries = allSets.map((set) => ({
-        date: set.date,
-        completed: true,
-    }));
+export default function OverviewPage() {
+    const { calendarEntries, workoutEntries, recentSets } = useWorkoutData();
 
     return (
         <div className="space-y-6">

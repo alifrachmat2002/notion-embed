@@ -44,9 +44,7 @@ export const SCHEMA_STATEMENTS = [
 
 export async function initSchema(client: Client): Promise<void> {
     await client.execute("PRAGMA foreign_keys = ON");
-    for (const statement of SCHEMA_STATEMENTS) {
-        await client.execute(statement);
-    }
+    await client.batch([...SCHEMA_STATEMENTS], "write");
 }
 
 export function createLibsqlClient(options?: {

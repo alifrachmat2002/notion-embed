@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import type { WorkoutSetWithExercise } from "@/lib/db/repository";
 import { EditWorkoutSheet } from "./edit-workout-sheet";
 import { RecentWorkoutsFeed } from "./recent-workouts-feed";
+import { useWorkoutData } from "./workout-data-provider";
 
 export function EditableRecentWorkouts({
     initialSets,
@@ -13,18 +13,13 @@ export function EditableRecentWorkouts({
     initialSets: WorkoutSetWithExercise[];
     emptyMessage?: string;
 }) {
-    const router = useRouter();
-    const [sets, setSets] = useState(initialSets);
+    const { updateSet, removeSet } = useWorkoutData();
     const [editing, setEditing] = useState<WorkoutSetWithExercise | null>(null);
-
-    useEffect(() => {
-        setSets(initialSets);
-    }, [initialSets]);
 
     return (
         <>
             <RecentWorkoutsFeed
-                sets={sets}
+                sets={initialSets}
                 onSelectSet={(set) => setEditing(set)}
                 emptyMessage={emptyMessage}
             />
@@ -32,14 +27,10 @@ export function EditableRecentWorkouts({
                 set={editing}
                 onClose={() => setEditing(null)}
                 onSaved={(updated) => {
-                    setSets((prev) =>
-                        prev.map((s) => (s.id === updated.id ? updated : s)),
-                    );
-                    router.refresh();
+                    updateSet(updated);
                 }}
                 onDeleted={(id) => {
-                    setSets((prev) => prev.filter((s) => s.id !== id));
-                    router.refresh();
+                    removeSet(id);
                 }}
             />
         </>

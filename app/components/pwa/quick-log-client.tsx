@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
     Activity,
     CheckCircle2,
@@ -77,6 +76,8 @@ export function QuickLogClient({
     preferredMenuId = null,
     onOpenMenuManager,
     onSelectSet,
+    onWorkoutsLogged,
+    onExerciseCreated,
     headerActions,
 }: {
     initialExercises: ExerciseWithRecency[];
@@ -85,9 +86,10 @@ export function QuickLogClient({
     preferredMenuId?: number | null;
     onOpenMenuManager?: (startCreating?: boolean) => void;
     onSelectSet?: (set: WorkoutSetWithExercise) => void;
+    onWorkoutsLogged?: (sets: WorkoutSetWithExercise[]) => void;
+    onExerciseCreated?: (exercise: ExerciseWithRecency) => void;
     headerActions?: React.ReactNode;
 }) {
-    const router = useRouter();
     const { authenticated, openUnlockModal } = useAuth();
 
     const [mode, setMode] = useState<"menu" | "strength" | "cardio">(() =>
@@ -476,6 +478,7 @@ export function QuickLogClient({
                 totalSets: 0,
             };
             setExercises((prev) => [created, ...prev]);
+            onExerciseCreated?.(created);
             setSelectedExerciseId(created.id);
             setSearch("");
             setNewExName("");
@@ -486,7 +489,13 @@ export function QuickLogClient({
         } finally {
             setSavingExercise(false);
         }
-    }, [newExName, newExMuscle, newExTracking, openUnlockModal]);
+    }, [
+        newExName,
+        newExMuscle,
+        newExTracking,
+        openUnlockModal,
+        onExerciseCreated,
+    ]);
 
     const submitWorkout = useCallback(async () => {
         setError(null);
@@ -564,6 +573,7 @@ export function QuickLogClient({
                 setRecentSets((prev) =>
                     [...createdSets, ...prev].slice(0, 30),
                 );
+                onWorkoutsLogged?.(createdSets);
             }
 
             if (mode === "menu") {
@@ -581,8 +591,6 @@ export function QuickLogClient({
                 setCardioNotes("");
                 setConfirmation(`Logged ${runType} (${distanceKm} km).`);
             }
-
-            router.refresh();
         } catch {
             setError("Network error while saving workout.");
         } finally {
@@ -602,7 +610,7 @@ export function QuickLogClient({
         cardioNotes,
         selectedExercise?.name,
         openUnlockModal,
-        router,
+        onWorkoutsLogged,
     ]);
 
     function handleFormSubmit(e: React.FormEvent) {

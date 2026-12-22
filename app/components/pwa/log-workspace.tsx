@@ -1,31 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { ListChecks, SlidersHorizontal } from "lucide-react";
-import type {
-    ExerciseWithRecency,
-    WorkoutMenuWithItems,
-    WorkoutSetWithExercise,
-} from "@/lib/db/repository";
+import type { WorkoutSetWithExercise } from "@/lib/db/repository";
 import { EditWorkoutSheet } from "./edit-workout-sheet";
 import { ExerciseManagerSheet } from "./exercise-manager-sheet";
 import { MenuManagerSheet } from "./menu-manager-sheet";
 import { QuickLogClient } from "./quick-log-client";
+import { useWorkoutData } from "./workout-data-provider";
 
-export function LogWorkspace({
-    initialExercises,
-    initialRecentSets,
-    initialMenus,
-}: {
-    initialExercises: ExerciseWithRecency[];
-    initialRecentSets: WorkoutSetWithExercise[];
-    initialMenus: WorkoutMenuWithItems[];
-}) {
-    const router = useRouter();
-    const [exercises, setExercises] = useState(initialExercises);
-    const [recentSets, setRecentSets] = useState(initialRecentSets);
-    const [menus, setMenus] = useState(initialMenus);
+export function LogWorkspace() {
+    const {
+        exercises,
+        recentSets,
+        menus,
+        addSets,
+        updateSet,
+        removeSet,
+        addExercise,
+        refreshExercises,
+        refreshMenus,
+    } = useWorkoutData();
+
     const [editingSet, setEditingSet] =
         useState<WorkoutSetWithExercise | null>(null);
     const [managerOpen, setManagerOpen] = useState(false);
@@ -33,55 +29,10 @@ export function LogWorkspace({
     const [menuManagerCreating, setMenuManagerCreating] = useState(false);
     const [preferredMenuId, setPreferredMenuId] = useState<number | null>(null);
 
-    useEffect(() => {
-        setExercises(initialExercises);
-    }, [initialExercises]);
-
-    useEffect(() => {
-        setRecentSets(initialRecentSets);
-    }, [initialRecentSets]);
-
-    useEffect(() => {
-        setMenus(initialMenus);
-    }, [initialMenus]);
-
-    async function refreshExercises() {
-        try {
-            const [exRes, menuRes] = await Promise.all([
-                fetch("/api/exercises", { cache: "no-store" }),
-                fetch("/api/menus", { cache: "no-store" }),
-            ]);
-            if (exRes.ok) {
-                const data = (await exRes.json()) as {
-                    exercises: ExerciseWithRecency[];
-                };
-                setExercises(data.exercises);
-            }
-            if (menuRes.ok) {
-                const data = (await menuRes.json()) as {
-                    menus: WorkoutMenuWithItems[];
-                };
-                setMenus(data.menus);
-            }
-        } finally {
-            router.refresh();
-        }
-    }
-
-    async function refreshMenus(selectedMenuId?: number) {
-        try {
-            const res = await fetch("/api/menus", { cache: "no-store" });
-            if (res.ok) {
-                const data = (await res.json()) as {
-                    menus: WorkoutMenuWithItems[];
-                };
-                setMenus(data.menus);
-                if (selectedMenuId !== undefined) {
-                    setPreferredMenuId(selectedMenuId);
-                }
-            }
-        } finally {
-            router.refresh();
+    async function handleMenusChanged(selectedMenuId?: number) {
+        await refreshMenus();
+        if (selectedMenuId !== undefined) {
+            setPreferredMenuId(selectedMenuId);
         }
     }
 
@@ -99,6 +50,8 @@ export function LogWorkspace({
                 preferredMenuId={preferredMenuId}
                 onOpenMenuManager={openMenuManager}
                 onSelectSet={(set) => setEditingSet(set)}
+                onWorkoutsLogged={addSets}
+                onExerciseCreated={addExercise}
                 headerActions={
                     <div className="flex items-center gap-2">
                         <button
@@ -125,14 +78,10 @@ export function LogWorkspace({
                 set={editingSet}
                 onClose={() => setEditingSet(null)}
                 onSaved={(updated) => {
-                    setRecentSets((prev) =>
-                        prev.map((s) => (s.id === updated.id ? updated : s)),
-                    );
-                    router.refresh();
+                    updateSet(updated);
                 }}
                 onDeleted={(id) => {
-                    setRecentSets((prev) => prev.filter((s) => s.id !== id));
-                    router.refresh();
+                    removeSet(id);
                 }}
             />
 
@@ -152,7 +101,7 @@ export function LogWorkspace({
                         setMenuManagerOpen(false);
                         setMenuManagerCreating(false);
                     }}
-                    onChanged={(menuId) => void refreshMenus(menuId)}
+                    onChanged={(menuId) => void handleMenusChanged(menuId)}
                 />
             ) : null}
         </>

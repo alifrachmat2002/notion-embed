@@ -12,7 +12,7 @@ import {
     type WorkoutSetRow,
 } from "./schema";
 import { normalizeDateKey } from "@/lib/date";
-import type { WorkoutEntry } from "@/types/workout";
+export { toWorkoutEntry } from "@/lib/workouts/to-workout-entry";
 
 export type CreateExerciseInput = {
     name: string;
@@ -389,32 +389,6 @@ export async function deleteWorkoutSet(
         .returning({ id: workoutSets.id });
 
     return deleted.length > 0;
-}
-
-/**
- * Projects a joined relational workout set into the pure `WorkoutEntry` shape
- * consumed by the consistency calendar, muscle heatmap, strength analytics,
- * and cardio analytics view builders.
- */
-export function toWorkoutEntry(row: WorkoutSetWithExercise): WorkoutEntry {
-    const isCardio = row.trackingType === "cardio";
-
-    return {
-        date: row.date,
-        completed: true,
-        activityType: isCardio ? "Cardio" : "Strength",
-        muscle: row.muscleGroup,
-        name: row.exerciseName,
-        exercise: row.exerciseName,
-        weight: row.weightKg,
-        reps: row.reps,
-        distanceKm: row.distanceKm,
-        durationMin:
-            row.durationSec !== null ? row.durationSec / 60 : null,
-        workoutType: row.workoutType,
-        trackingType: row.trackingType,
-        durationSec: row.durationSec,
-    };
 }
 
 export type WorkoutMenuItemWithExercise = {
