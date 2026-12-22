@@ -14,6 +14,7 @@ import {
     PeriodPicker,
 } from "../dashboard-chrome/period-picker";
 import { useCalendarYear } from "../dashboard-chrome/use-calendar-year";
+import { DurationChart } from "./duration-chart";
 import { RepChart } from "./rep-chart";
 import { StatCards } from "./stat-cards";
 import { VolumeChart } from "./volume-chart";
@@ -43,24 +44,34 @@ export default function AnalyticsDashboard({
     const chartsEmpty = explain(view.unchartable, view.kind === "bodyweight");
 
     return (
-        <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pt-12">
-            <h1 className="text-xs tracking-[0.2em] text-faint uppercase">
-                Fitness Analytics
-            </h1>
+        <div className="flex w-full flex-col gap-5">
+            <header>
+                <h1 className="text-2xl font-semibold tracking-tight text-strong">
+                    Strength
+                </h1>
+                <p className="mt-1 text-sm text-muted">
+                    Progressive overload, volume, and timed-hold duration.
+                </p>
+            </header>
 
             <div className="flex flex-wrap items-center gap-2">
                 <select
                     value={view.selected ?? ""}
                     onChange={(event) => setExercise(event.target.value)}
-                    className="h-9 rounded-md border border-border bg-control px-3 text-sm text-strong"
+                    disabled={view.exercises.length === 0}
+                    className="h-9 min-w-[12rem] flex-1 rounded-lg border border-border bg-control px-3 text-sm text-strong sm:flex-initial"
                     aria-label="Exercise"
                 >
-                    {view.exercises.map((option) => (
-                        <option key={option.name} value={option.name}>
-                            {option.name}
-                            {option.usableSets === 0 ? " (no data)" : ""}
-                        </option>
-                    ))}
+                    {view.exercises.length === 0 ? (
+                        <option value="">No strength exercises logged</option>
+                    ) : (
+                        view.exercises.map((option) => (
+                            <option key={option.name} value={option.name}>
+                                {option.name}
+                                {option.usableSets === 0 ? " (no data)" : ""}
+                            </option>
+                        ))
+                    )}
                 </select>
 
                 <PeriodPicker
@@ -77,37 +88,47 @@ export default function AnalyticsDashboard({
                 exclusions={view.exclusions}
             />
 
-            <Panel
-                title="Weight Progression"
-                hint="Heaviest set each session. The dashed line combines weight and reps — compare it against itself, not as a true 1RM."
-                empty={
-                    view.kind === "bodyweight"
-                        ? "This is a bodyweight exercise, so there is no load to chart. Rep progression below is the measure that applies."
-                        : chartsEmpty
-                }
-            >
-                <WeightChart data={view.weightSeries} />
-            </Panel>
+            {view.kind === "timed" ? (
+                <Panel
+                    title="Hold Duration Progression"
+                    hint="Longest single hold (solid) and total hold time (dashed) per session."
+                    empty={chartsEmpty}
+                >
+                    <DurationChart data={view.durationSeries} />
+                </Panel>
+            ) : (
+                <>
+                    {view.kind === "weighted" ? (
+                        <Panel
+                            title="Weight Progression"
+                            hint="Heaviest set each session. The dashed line combines weight and reps — compare it against itself, not as a true 1RM."
+                            empty={chartsEmpty}
+                        >
+                            <WeightChart data={view.weightSeries} />
+                        </Panel>
+                    ) : null}
 
-            <Panel
-                title="Reps / Weight Progression"
-                hint="One series per weight. Rising within a series means more reps at that weight; a step up to a heavier series is progress even when reps drop."
-                empty={chartsEmpty}
-            >
-                <RepChart data={view.repSeries} kind={view.kind} />
-            </Panel>
+                    <Panel
+                        title="Reps / Weight Progression"
+                        hint="One series per weight. Rising within a series means more reps at that weight; a step up to a heavier series is progress even when reps drop."
+                        empty={chartsEmpty}
+                    >
+                        <RepChart data={view.repSeries} kind={view.kind} />
+                    </Panel>
 
-            <Panel
-                title="Volume Progression"
-                hint={
-                    view.kind === "bodyweight"
-                        ? "Total reps per session — bodyweight sets record no load, so reps are the workload."
-                        : "Weight × reps, summed across every set in the session."
-                }
-                empty={chartsEmpty}
-            >
-                <VolumeChart data={view.volumeSeries} kind={view.kind} />
-            </Panel>
+                    <Panel
+                        title="Volume Progression"
+                        hint={
+                            view.kind === "bodyweight"
+                                ? "Total reps per session — bodyweight sets record no load, so reps are the workload."
+                                : "Weight × reps, summed across every set in the session."
+                        }
+                        empty={chartsEmpty}
+                    >
+                        <VolumeChart data={view.volumeSeries} kind={view.kind} />
+                    </Panel>
+                </>
+            )}
 
             <Panel
                 title="Exercise Consistency"
@@ -120,9 +141,14 @@ export default function AnalyticsDashboard({
                     />
                 }
             >
-                <ActivityCalendarWrapper data={view.calendar} loading={false} />
+                <div className="overflow-x-auto pb-1">
+                    <ActivityCalendarWrapper
+                        data={view.calendar}
+                        loading={false}
+                    />
+                </div>
             </Panel>
-        </main>
+        </div>
     );
 }
 
@@ -134,7 +160,7 @@ function explain(
         case "all-holds":
             return "Every set of this exercise is logged as a timed hold, where the reps field records seconds. There is nothing to plot as weight × reps.";
         case "no-reps":
-            return "No rep counts are recorded for these sets. Filling them in on Notion will populate this chart.";
+            return "No rep counts are recorded for these sets.";
         case "none-in-period":
             return bodyweight
                 ? "No sets in this period."

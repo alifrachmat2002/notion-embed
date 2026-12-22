@@ -9,6 +9,25 @@ type Props = {
 };
 
 export function StatCards({ stats, kind, exclusions }: Props) {
+    if (kind === "timed") {
+        const cards = [
+            { label: "Sessions", value: String(stats.sessions) },
+            { label: "Sets", value: String(stats.sets) },
+            {
+                label: "Best Hold",
+                value: formatStatValue(stats.maxDurationSec),
+                unit: "s",
+            },
+            {
+                label: "Total Hold",
+                value: formatStatValue(stats.totalDurationSec),
+                unit: "s",
+            },
+        ];
+
+        return <StatCardGrid cards={cards} />;
+    }
+
     const excluded = exclusions.holds + exclusions.missingReps;
 
     const cards = [
@@ -17,8 +36,6 @@ export function StatCards({ stats, kind, exclusions }: Props) {
         {
             label: "Volume",
             value: formatStatValue(stats.volume),
-            // The unit genuinely differs: bodyweight work is counted in reps,
-            // since weight x reps would be zero for every set.
             unit: kind === "bodyweight" ? "reps" : "kg",
         },
         {
@@ -40,11 +57,6 @@ export function StatCards({ stats, kind, exclusions }: Props) {
     );
 }
 
-/**
- * Says which records were withheld and why, so a set count that disagrees with
- * the totals above it reads as an explanation rather than a bug — and points at
- * exactly what to go and fill in.
- */
 function describe({ holds, missingReps }: Exclusions): string {
     const reasons = [
         holds > 0 && `${holds} timed ${holds === 1 ? "hold" : "holds"}`,

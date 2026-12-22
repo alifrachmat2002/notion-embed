@@ -7,7 +7,7 @@ import { DateRangeValue } from "@/types/date-range";
  * Bodyweight exercises record every set at weight 0 or null, so `weight × reps`
  * is permanently zero for them. They measure volume in reps instead.
  */
-export type ExerciseKind = "weighted" | "bodyweight";
+export type ExerciseKind = "weighted" | "bodyweight" | "timed";
 
 /** A set that survived hygiene filtering, so its numbers can be relied on. */
 export type AnalyticsSet = {
@@ -25,9 +25,9 @@ export type ExerciseOption = {
     setCount: number;
     /**
      * Sets whose numbers can actually be plotted. Zero means the exercise is
-     * logged entirely as timed holds or without rep counts — it stays in the
-     * selector so the work is not silently invisible, but its panels explain
-     * themselves rather than drawing empty axes.
+     * logged entirely as legacy unparsed holds or without rep counts — it stays
+     * in the selector so the work is not silently invisible, but its panels
+     * explain themselves rather than drawing empty axes.
      */
     usableSets: number;
 };
@@ -59,6 +59,14 @@ export type VolumePoint = {
     volume: number;
 };
 
+export type DurationPoint = {
+    date: string;
+    /** Longest single hold in seconds for that session. */
+    maxDurationSec: number;
+    /** Combined hold time in seconds across all sets in that session. */
+    totalDurationSec: number;
+};
+
 export type ExerciseStats = {
     sessions: number;
     /** Every set logged, including those excluded from the figures below. */
@@ -70,6 +78,10 @@ export type ExerciseStats = {
      * choice to keep all four cards literal.
      */
     maxWeight: number;
+    /** Longest single hold in seconds (timed exercises only; 0 otherwise). */
+    maxDurationSec: number;
+    /** Combined hold time in seconds across the period (timed exercises only; 0 otherwise). */
+    totalDurationSec: number;
 };
 
 /** What was withheld from the figures, so the page can disclose it. */
@@ -93,6 +105,7 @@ export type AnalyticsView = {
     weightSeries: WeightPoint[];
     repSeries: RepPoint[];
     volumeSeries: VolumePoint[];
+    durationSeries: DurationPoint[];
     /** Full calendar year for `calendarYear`, filtered to `selected`. */
     calendar: CalendarActivity[];
     calendarYear: number;
