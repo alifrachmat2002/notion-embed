@@ -47,7 +47,7 @@ export function formatSetSummary(set: WorkoutSetWithExercise): string {
     return "Set";
 }
 
-function formatDateHeading(dateStr: string): string {
+export function formatDateHeading(dateStr: string): string {
     const [year, month, day] = dateStr.split("-").map(Number);
     if (!year || !month || !day) return dateStr;
     const d = new Date(year, month - 1, day);
@@ -57,6 +57,69 @@ function formatDateHeading(dateStr: string): string {
         day: "numeric",
         year: "numeric",
     });
+}
+
+export function WorkoutSetList({
+    sets,
+    onSelectSet,
+}: {
+    sets: WorkoutSetWithExercise[];
+    onSelectSet?: (set: WorkoutSetWithExercise) => void;
+}) {
+    const interactive = Boolean(onSelectSet);
+
+    return (
+        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background/40">
+            {sets.map((set) => {
+                const content = (
+                    <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-medium text-strong">
+                                    {set.exerciseName}
+                                </span>
+                                {set.muscleGroup ? (
+                                    <span className="rounded-full bg-soft-wash px-2 py-0.5 text-[11px] font-medium capitalize text-muted">
+                                        {set.muscleGroup}
+                                    </span>
+                                ) : null}
+                                {set.workoutType ? (
+                                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                                        {set.workoutType}
+                                    </span>
+                                ) : null}
+                            </div>
+                            {set.notes ? (
+                                <p className="mt-0.5 truncate text-xs text-muted">
+                                    {set.notes}
+                                </p>
+                            ) : null}
+                        </div>
+
+                        <div className="shrink-0 text-right text-sm font-medium text-strong tabular-nums">
+                            {formatSetSummary(set)}
+                        </div>
+                    </div>
+                );
+
+                return (
+                    <li key={set.id}>
+                        {interactive ? (
+                            <button
+                                type="button"
+                                onClick={() => onSelectSet?.(set)}
+                                className="block w-full transition hover:bg-hover-wash focus:bg-hover-wash focus:outline-none"
+                            >
+                                {content}
+                            </button>
+                        ) : (
+                            content
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
 }
 
 export function RecentWorkoutsFeed({
@@ -100,57 +163,10 @@ export function RecentWorkoutsFeed({
                         <h3 className="text-xs font-medium tracking-wide text-muted uppercase">
                             {formatDateHeading(date)}
                         </h3>
-                        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background/40">
-                            {daySets.map((set) => {
-                                const interactive = Boolean(onSelectSet);
-                                const content = (
-                                    <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="truncate text-sm font-medium text-strong">
-                                                    {set.exerciseName}
-                                                </span>
-                                                {set.muscleGroup ? (
-                                                    <span className="rounded-full bg-soft-wash px-2 py-0.5 text-[11px] font-medium capitalize text-muted">
-                                                        {set.muscleGroup}
-                                                    </span>
-                                                ) : null}
-                                                {set.workoutType ? (
-                                                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
-                                                        {set.workoutType}
-                                                    </span>
-                                                ) : null}
-                                            </div>
-                                            {set.notes ? (
-                                                <p className="mt-0.5 truncate text-xs text-muted">
-                                                    {set.notes}
-                                                </p>
-                                            ) : null}
-                                        </div>
-
-                                        <div className="shrink-0 text-right text-sm font-medium text-strong tabular-nums">
-                                            {formatSetSummary(set)}
-                                        </div>
-                                    </div>
-                                );
-
-                                return (
-                                    <li key={set.id}>
-                                        {interactive ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => onSelectSet?.(set)}
-                                                className="block w-full transition hover:bg-hover-wash focus:bg-hover-wash focus:outline-none"
-                                            >
-                                                {content}
-                                            </button>
-                                        ) : (
-                                            content
-                                        )}
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                        <WorkoutSetList
+                            sets={daySets}
+                            onSelectSet={onSelectSet}
+                        />
                     </div>
                 ))}
             </div>

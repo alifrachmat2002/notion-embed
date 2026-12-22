@@ -212,4 +212,77 @@ describe("Quick-Log API & validation", () => {
         );
         expect(badRun.status).toBe(400);
     });
+
+    it("filters GET /api/workouts by date and rejects invalid date params", async () => {
+        const squatRes = await postExercise(
+            new Request("http://localhost/api/exercises", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    name: "Squat",
+                    muscleGroup: "legs",
+                    trackingType: "weighted",
+                }),
+            }),
+        );
+        expect(squatRes.status).toBe(201);
+        const { exercise: squat } = (await squatRes.json()) as {
+            exercise: { id: number };
+        };
+
+        await postWorkout(
+            new Request("http://localhost/api/workouts", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    mode: "strength",
+                    date: "2026-03-10",
+                    exerciseId: squat.id,
+                    sets: [
+                        { weightKg: 100, reps: 5 },
+                        { weightKg: 105, reps: 5 },
+                    ],
+                }),
+            }),
+        );
+
+        await postWorkout(
+            new Request("http://localhost/api/workouts", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    mode: "cardio",
+                    date: "2026-03-11",
+                    distanceKm: 4,
+                    durationMin: 22,
+                    runType: "Easy Run",
+                }),
+            }),
+        );
+
+        const matchRes = await getWorkouts(
+            new Request("http://localhost/api/workouts?date=2026-03-10"),
+        );
+        expect(matchRes.status).toBe(200);
+        const { workouts: matchWorkouts } = (await matchRes.json()) as {
+            workouts: { date: string; exerciseName: string; weightKg: number | null }[];
+        };
+        expect(matchWorkouts).toHaveLength(2);
+        expect(matchWorkouts.every((w) => w.date === "2026-03-10")).toBe(true);
+        expect(matchWorkouts.map((w) => w.weightKg)).toEqual([105, 100]);
+
+        const emptyRes = await getWorkouts(
+            new Request("http://localhost/api/workouts?date=2026-03-12"),
+        );
+        expect(emptyRes.status).toBe(200);
+        const { workouts: emptyWorkouts } = (await emptyRes.json()) as {
+            workouts: unknown[];
+        };
+        expect(emptyWorkouts).toEqual([]);
+
+        const invalidRes = await getWorkouts(
+            new Request("http://localhost/api/workouts?date=not-a-date"),
+        );
+        expect(invalidRes.status).toBe(400);
+    });
 });

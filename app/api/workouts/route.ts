@@ -10,6 +10,7 @@ import {
     getExerciseByName,
     getRecentWorkouts,
     getWorkoutSetById,
+    listWorkoutSets,
 } from "@/lib/db/repository";
 import {
     validateCardioRun,
@@ -18,6 +19,22 @@ import {
 
 export async function GET(request: Request) {
     const url = new URL(request.url);
+    const rawDate = url.searchParams.get("date");
+
+    if (rawDate !== null) {
+        const normalized = normalizeDateKey(rawDate);
+        if (!normalized) {
+            return NextResponse.json(
+                { error: "Invalid date parameter (expected YYYY-MM-DD)" },
+                { status: 400 },
+            );
+        }
+
+        const db = await getDb();
+        const workouts = await listWorkoutSets(db, { date: normalized });
+        return NextResponse.json({ workouts });
+    }
+
     const rawLimit = Number(url.searchParams.get("limit") ?? 30);
     const limit =
         Number.isInteger(rawLimit) && rawLimit > 0 && rawLimit <= 200

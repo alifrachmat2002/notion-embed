@@ -254,7 +254,7 @@ export async function getWorkoutSetById(
 
 export async function listWorkoutSets(
     db: AppDb,
-    options?: { limit?: number },
+    options?: { limit?: number; date?: string },
 ): Promise<WorkoutSetWithExercise[]> {
     const baseQuery = db
         .select({
@@ -274,13 +274,24 @@ export async function listWorkoutSets(
             trackingType: exercises.trackingType,
         })
         .from(workoutSets)
-        .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
-        .orderBy(desc(workoutSets.date), desc(workoutSets.id));
+        .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id));
+
+    const filteredQuery =
+        options?.date !== undefined
+            ? baseQuery.where(
+                  eq(workoutSets.date, requireNormalizedDate(options.date)),
+              )
+            : baseQuery;
+
+    const orderedQuery = filteredQuery.orderBy(
+        desc(workoutSets.date),
+        desc(workoutSets.id),
+    );
 
     if (options?.limit !== undefined) {
-        return baseQuery.limit(options.limit);
+        return orderedQuery.limit(options.limit);
     }
-    return baseQuery;
+    return orderedQuery;
 }
 
 export async function getRecentWorkouts(
