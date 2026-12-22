@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db/client";
 import { listWorkoutSets } from "@/lib/db/repository";
 import { OverviewCalendar } from "@/app/components/pwa/overview-calendar";
-import { RecentWorkoutsFeed } from "@/app/components/pwa/recent-workouts-feed";
+import { EditableRecentWorkouts } from "@/app/components/pwa/editable-recent-workouts";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +30,8 @@ export default async function OverviewPage() {
 
             <OverviewCalendar workouts={calendarEntries} />
 
-            <RecentWorkoutsFeed
-                sets={recentSets}
+            <EditableRecentWorkouts
+                initialSets={recentSets}
                 emptyMessage="No workouts logged yet. Use the Log tab or import from Notion to populate your history."
             />
         </div>

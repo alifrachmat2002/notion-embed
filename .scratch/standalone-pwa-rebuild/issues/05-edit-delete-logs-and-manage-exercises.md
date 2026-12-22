@@ -4,10 +4,10 @@
 
 **Blocked by:** 04: Quick-Log strength & cardio entry
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Tapping any logged set or run in recent history opens an edit sheet where date, weight, reps, duration, distance, Run type, and notes can be updated or deleted with confirmation
-- [ ] All update and delete mutations enforce the passphrase write guard and immediately reflect in UI views
-- [ ] Users can open an Exercise catalog manager to add new exercises, rename existing exercises, or update their muscle group and tracking type
-- [ ] Updating an exercise's name or muscle group preserves all historical sets linked to it
-- [ ] Repository and boundary tests cover updating/deleting workout sets, updating exercises, and rejecting unauthenticated edits/deletes with `401`
+- [x] Tapping any logged set or run in recent history opens an edit sheet where date, weight, reps, duration, distance, Run type, and notes can be updated or deleted with confirmation
+- [x] All update and delete mutations enforce the passphrase write guard and immediately reflect in UI views
+- [x] Users can open an Exercise catalog manager to add new exercises, rename existing exercises, or update their muscle group and tracking type
+- [x] Updating an exercise's name or muscle group preserves all historical sets linked to it
+- [x] Repository and boundary tests cover updating/deleting workout sets, updating exercises, and rejecting unauthenticated edits/deletes with `401`
