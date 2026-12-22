@@ -9,10 +9,14 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "import:notion": "tsx scripts/import-notion.ts",
+    "hash:passcode": "tsx scripts/hash-passcode.ts"
   },
   "dependencies": {
-    "@notionhq/client": "^5.22.0",
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.94.0",
     "next": "16.2.6",
     "react": "19.2.4",
     "react-activity-calendar": "^3.2.0",
@@ -20,6 +24,7 @@
     "recharts": "^3.10.1"
   },
   "devDependencies": {
+    "@notionhq/client": "^5.22.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.1",
     "@types/react": "^19",
@@ -27,6 +32,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^4.1.11"
   },

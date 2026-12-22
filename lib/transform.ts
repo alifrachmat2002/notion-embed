@@ -1,4 +1,5 @@
 import { CalendarActivity } from "@/types/calendar";
+import { normalizeDateKey } from "@/lib/date";
 
 function getLevel(count: number): CalendarActivity["level"] {
     if (count === 0) return 0;
@@ -36,7 +37,10 @@ export function workoutsToCalendarData(
     for (const workout of workouts) {
         if (!workout.completed) continue;
 
-        grouped.set(workout.date, (grouped.get(workout.date) ?? 0) + 1);
+        const key = normalizeDateKey(workout.date);
+        if (!key) continue;
+
+        grouped.set(key, (grouped.get(key) ?? 0) + 1);
     }
 
     const result: CalendarActivity[] = [];

@@ -5,9 +5,12 @@ type Props = {
     selected: MuscleRange;
 };
 
+/**
+ * The 7D / 30D / 90D Muscle range selector on `/embed/muscles`.
+ */
 export function RangeSelector({ selected }: Props) {
     return (
-        <div className="fixed top-0 left-9 z-50 flex gap-1">
+        <div className="flex gap-1">
             {MUSCLE_RANGES.map((range) => {
                 const active = selected === range;
 
@@ -15,12 +18,10 @@ export function RangeSelector({ selected }: Props) {
                     <Link
                         key={range}
                         href={`?range=${range}`}
+                        aria-current={active ? "page" : undefined}
                         className={[
-                            "flex h-8 min-w-8 items-center justify-center rounded-md",
-                            "border border-border",
-                            "bg-transparent backdrop-blur",
-                            "text-sm transition",
-
+                            "flex h-8 min-w-10 items-center justify-center rounded-md px-2.5",
+                            "border border-border text-xs font-medium tabular-nums transition",
                             active
                                 ? "bg-active-wash text-strong"
                                 : "text-muted hover:bg-hover-wash hover:text-strong",

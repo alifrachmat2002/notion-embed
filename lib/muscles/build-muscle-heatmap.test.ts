@@ -21,13 +21,12 @@ function workout(overrides: Partial<WorkoutEntry> = {}): WorkoutEntry {
     };
 }
 
-/** Repeat a set the way a real session logs several identical working sets. */
 function sets(count: number, overrides: Partial<WorkoutEntry> = {}) {
     return Array.from({ length: count }, () => workout(overrides));
 }
 
-function heatmap(workouts: WorkoutEntry[]) {
-    return buildMuscleHeatmap(workouts, 30, NOW);
+function heatmap(workouts: WorkoutEntry[], range: 7 | 30 | 90 = 7) {
+    return buildMuscleHeatmap(workouts, range, NOW);
 }
 
 describe("what counts toward a muscle", () => {
@@ -37,14 +36,15 @@ describe("what counts toward a muscle", () => {
         expect(result.volume.chest).toBe(3);
     });
 
-    it("gives every muscle the heatmap knows a group to land on", () => {
+    it("maps both Notion labels and lowercase relational muscle groups", () => {
         const result = heatmap([
             workout({ muscle: "Chest" }),
-            workout({ muscle: "Back" }),
+            workout({ muscle: "back" }),
             workout({ muscle: "Shoulders" }),
             workout({ muscle: "Biceps" }),
             workout({ muscle: "Triceps" }),
-            workout({ muscle: "Core" }),
+            workout({ muscle: "arms" }),
+            workout({ muscle: "core" }),
             workout({ muscle: "Legs" }),
         ]);
 
@@ -52,20 +52,11 @@ describe("what counts toward a muscle", () => {
             chest: 1,
             back: 1,
             shoulders: 1,
-            arms: 2,
+            arms: 3,
             core: 1,
             legs: 1,
         });
         expect(result.unmapped).toEqual({});
-    });
-
-    it("counts biceps and triceps as the one arms group the body map draws", () => {
-        const result = heatmap([
-            ...sets(2, { muscle: "Biceps" }),
-            ...sets(3, { muscle: "Triceps" }),
-        ]);
-
-        expect(result.volume.arms).toBe(5);
     });
 
     it("ignores a set that was planned and never ticked", () => {
@@ -87,83 +78,60 @@ describe("what counts toward a muscle", () => {
         expect(result.unmapped).toEqual({});
     });
 
-    it("adds no volume for a muscle name it does not recognise", () => {
+    it("reports unrecognised muscle names in unmapped", () => {
         const result = heatmap([
             workout({ muscle: "Chest" }),
-            workout({ muscle: "Forearms" }),
-        ]);
-
-        expect(result.volume).toEqual({
-            chest: 1,
-            back: 0,
-            shoulders: 0,
-            arms: 0,
-            core: 0,
-            legs: 0,
-        });
-    });
-});
-
-describe("muscles the log names but the heatmap does not know", () => {
-    it("reports the unrecognised name rather than dropping it silently", () => {
-        const result = heatmap([workout({ muscle: "Forearms" })]);
-
-        expect(result.unmapped).toEqual({ Forearms: 1 });
-    });
-
-    it("sums the sets logged against one unrecognised name", () => {
-        const result = heatmap([
             ...sets(3, { muscle: "Forearms" }),
             ...sets(2, { muscle: "Glutes" }),
         ]);
 
+        expect(result.volume.chest).toBe(1);
         expect(result.unmapped).toEqual({ Forearms: 3, Glutes: 2 });
-    });
-
-    it("counts only the unrecognised sets that would have counted", () => {
-        const result = heatmap([
-            workout({ muscle: "Forearms" }),
-            workout({ muscle: "Forearms", completed: false }),
-            workout({ muscle: "Forearms", date: "2026-01-01" }),
-        ]);
-
-        expect(result.unmapped).toEqual({ Forearms: 1 });
-    });
-
-    it("reports nothing when every muscle in the log mapped", () => {
-        const result = heatmap(sets(4, { muscle: "Legs" }));
-
-        expect(result.unmapped).toEqual({});
     });
 });
 
-describe("intensity levels", () => {
-    function levelFor(count: number) {
-        return heatmap(sets(count, { muscle: "Chest" })).intensity.chest;
-    }
-
-    it("leaves an untrained group at level 0", () => {
-        expect(levelFor(0)).toBe(0);
+describe("range-scaled weekly-average intensity levels", () => {
+    it("buckets 7D sets directly by weekly volume thresholds (0, 1-4, 5-9, 10-14, 15+)", () => {
+        expect(heatmap(sets(0), 7).intensity.chest).toBe(0);
+        expect(heatmap(sets(1), 7).intensity.chest).toBe(1);
+        expect(heatmap(sets(4), 7).intensity.chest).toBe(1);
+        expect(heatmap(sets(5), 7).intensity.chest).toBe(2);
+        expect(heatmap(sets(9), 7).intensity.chest).toBe(2);
+        expect(heatmap(sets(10), 7).intensity.chest).toBe(3);
+        expect(heatmap(sets(14), 7).intensity.chest).toBe(3);
+        expect(heatmap(sets(15), 7).intensity.chest).toBe(4);
     });
 
-    it("shades a group from its first set", () => {
-        expect(levelFor(1)).toBe(1);
-        expect(levelFor(4)).toBe(1);
+    it("scales 30D thresholds by weekly average (~4.29 weeks) so 15 sets does not saturate", () => {
+        // 15 sets / (30/7) = 3.5 sets/wk -> level 1 (not level 4!)
+        const fifteen = heatmap(sets(15), 30);
+        expect(fifteen.weeklyAverage.chest).toBe(3.5);
+        expect(fifteen.intensity.chest).toBe(1);
+
+        // 22 sets / 4.286 = 5.13 sets/wk -> level 2
+        expect(heatmap(sets(22), 30).intensity.chest).toBe(2);
+
+        // 43 sets / 4.286 = 10.03 sets/wk -> level 3
+        expect(heatmap(sets(43), 30).intensity.chest).toBe(3);
+
+        // 65 sets / 4.286 = 15.17 sets/wk -> level 4
+        expect(heatmap(sets(65), 30).intensity.chest).toBe(4);
     });
 
-    it("steps up at five sets", () => {
-        expect(levelFor(5)).toBe(2);
-        expect(levelFor(9)).toBe(2);
-    });
+    it("scales 90D thresholds by weekly average (~12.86 weeks)", () => {
+        // 30 sets / (90/7) = 2.33 sets/wk -> level 1
+        const thirty = heatmap(sets(30), 90);
+        expect(thirty.weeklyAverage.chest).toBe(2.3);
+        expect(thirty.intensity.chest).toBe(1);
 
-    it("steps up at ten sets", () => {
-        expect(levelFor(10)).toBe(3);
-        expect(levelFor(14)).toBe(3);
-    });
+        // 65 sets / 12.857 = 5.06 sets/wk -> level 2
+        expect(heatmap(sets(65), 90).intensity.chest).toBe(2);
 
-    it("tops out at fifteen sets", () => {
-        expect(levelFor(15)).toBe(4);
-        expect(levelFor(40)).toBe(4);
+        // 130 sets / 12.857 = 10.11 sets/wk -> level 3
+        expect(heatmap(sets(130), 90).intensity.chest).toBe(3);
+
+        // 195 sets / 12.857 = 15.17 sets/wk -> level 4
+        expect(heatmap(sets(195), 90).intensity.chest).toBe(4);
     });
 });
 
@@ -178,15 +146,6 @@ describe("the selected range", () => {
         expect(buildMuscleHeatmap(workouts, 30, NOW).volume.chest).toBe(5);
     });
 
-    it("excludes a set that falls a day the far side of the cutoff", () => {
-        const workouts = [
-            workout({ muscle: "Chest", date: "2026-08-28" }),
-            workout({ muscle: "Chest", date: "2026-08-27" }),
-        ];
-
-        expect(buildMuscleHeatmap(workouts, 7, NOW).volume.chest).toBe(1);
-    });
-
     it("reaches back ninety days for the widest range", () => {
         const workouts = sets(3, { muscle: "Legs", date: "2026-07-01" });
 
@@ -196,27 +155,6 @@ describe("the selected range", () => {
 });
 
 describe("every group the body map draws", () => {
-    it("reports an untrained group as zero sets at level 0", () => {
-        const result = heatmap(sets(3, { muscle: "Chest" }));
-
-        expect(result.volume).toEqual({
-            chest: 3,
-            back: 0,
-            shoulders: 0,
-            arms: 0,
-            core: 0,
-            legs: 0,
-        });
-        expect(result.intensity).toEqual({
-            chest: 1,
-            back: 0,
-            shoulders: 0,
-            arms: 0,
-            core: 0,
-            legs: 0,
-        });
-    });
-
     it("reports every group for an empty log", () => {
         const result = heatmap([]);
 

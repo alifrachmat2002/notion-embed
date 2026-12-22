@@ -68,6 +68,20 @@ describe("building a consistency calendar for a year", () => {
         expect(days).toHaveLength(365);
         expect(days.every((day) => day.count === 0)).toBe(true);
     });
+
+    it("normalizes timestamped ISO dates to YYYY-MM-DD so no completed set is dropped", () => {
+        const days = workoutsToCalendarData(
+            [
+                set("2026-03-10T08:30:00.000Z"),
+                set("2026-03-10T19:45:00+07:00"),
+                set("2026-03-10"),
+            ],
+            2026,
+        );
+
+        expect(dayOf(days, "2026-03-10").count).toBe(3);
+        expect(dayOf(days, "2026-03-10").level).toBe(2);
+    });
 });
 
 describe("shading levels", () => {

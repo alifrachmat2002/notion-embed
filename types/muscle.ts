@@ -22,7 +22,10 @@ export type MuscleIntensity = Record<HeatmapMuscle, MuscleLevel>;
  */
 export type MuscleHeatmapData = {
     volume: MuscleVolume;
+    weeklyAverage: MuscleVolume;
     intensity: MuscleIntensity;
-    /** Notion muscle names the heatmap has no group for, with their set counts. */
+    rangeDays: number;
+    /** Muscle names the heatmap has no group for, with their set counts. */
     unmapped: Record<string, number>;
 };
+
