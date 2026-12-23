@@ -156,6 +156,21 @@ describe("Quick-Log API & validation", () => {
         );
         expect(runRes.status).toBe(201);
 
+        const hmsRunRes = await postWorkout(
+            new Request("http://localhost/api/workouts", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    mode: "cardio",
+                    date: "2026-03-08",
+                    distanceKm: 12.2,
+                    durationSec: 4530,
+                    runType: "Long Run",
+                }),
+            }),
+        );
+        expect(hmsRunRes.status).toBe(201);
+
         const listRes = await getWorkouts(
             new Request("http://localhost/api/workouts?limit=10"),
         );
@@ -168,14 +183,20 @@ describe("Quick-Log API & validation", () => {
                 workoutType: string | null;
             }[];
         };
-        expect(workouts).toHaveLength(2);
+        expect(workouts).toHaveLength(3);
         expect(workouts[0]).toMatchObject({
+            exerciseName: "Running",
+            distanceKm: 12.2,
+            durationSec: 4530,
+            workoutType: "Long Run",
+        });
+        expect(workouts[1]).toMatchObject({
             exerciseName: "Running",
             distanceKm: 5.5,
             durationSec: 1800,
             workoutType: "Easy Run",
         });
-        expect(workouts[1]).toMatchObject({
+        expect(workouts[2]).toMatchObject({
             exerciseName: "Plank",
             durationSec: 90,
         });
