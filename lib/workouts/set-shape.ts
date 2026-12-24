@@ -42,7 +42,11 @@ const isPositive = (n: number | null) => n !== null && n > 0;
  */
 const RULES: Record<
     TrackingType,
-    readonly { field: Measure; valid: (n: number | null) => boolean; error: string }[]
+    readonly {
+        field: Measure;
+        valid: (n: number | null) => boolean;
+        error: string;
+    }[]
 > = {
     weighted: [
         {
@@ -85,7 +89,9 @@ function normalizeMeasure(
     field: Measure,
     value: number | null,
 ): number | null {
-    return trackingType === "cardio" && field === "durationSec" && value !== null
+    return trackingType === "cardio" &&
+        field === "durationSec" &&
+        value !== null
         ? Math.round(value)
         : value;
 }
@@ -103,7 +109,11 @@ function readMeasures(
     for (const field of measuresOf(trackingType)) {
         let value = toFiniteNumber(input[field]);
         // New runs may give their duration in minutes instead.
-        if (trackingType === "cardio" && field === "durationSec" && value === null) {
+        if (
+            trackingType === "cardio" &&
+            field === "durationSec" &&
+            value === null
+        ) {
             const minutes = toFiniteNumber(input.durationMin);
             value = minutes === null ? null : minutes * 60;
         }

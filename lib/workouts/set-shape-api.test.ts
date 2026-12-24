@@ -213,7 +213,10 @@ describe("PATCH /api/exercises/[id] guards the tracking type", () => {
             new Request("http://localhost/api/menus", {
                 method: "POST",
                 headers: authHeaders(),
-                body: JSON.stringify({ name: "Push Day", exerciseIds: [exerciseId] }),
+                body: JSON.stringify({
+                    name: "Push Day",
+                    exerciseIds: [exerciseId],
+                }),
             }),
         );
         expect(res.status).toBe(201);

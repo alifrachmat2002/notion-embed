@@ -82,13 +82,33 @@ describe("parseNewSet", () => {
 describe("parseNewSet rejects an incomplete set", () => {
     it.each([
         ["weighted", { reps: 8 }, "Weight (kg) must be 0 or greater"],
-        ["weighted", { weightKg: -5, reps: 8 }, "Weight (kg) must be 0 or greater"],
+        [
+            "weighted",
+            { weightKg: -5, reps: 8 },
+            "Weight (kg) must be 0 or greater",
+        ],
         ["weighted", { weightKg: 60 }, "Reps must be a positive whole number"],
-        ["weighted", { weightKg: 60, reps: 7.5 }, "Reps must be a positive whole number"],
-        ["bodyweight", { weightKg: 10 }, "Reps must be a positive whole number"],
+        [
+            "weighted",
+            { weightKg: 60, reps: 7.5 },
+            "Reps must be a positive whole number",
+        ],
+        [
+            "bodyweight",
+            { weightKg: 10 },
+            "Reps must be a positive whole number",
+        ],
         ["bodyweight", { reps: 0 }, "Reps must be a positive whole number"],
-        ["timed", { reps: 30 }, "Hold duration (seconds) must be greater than 0"],
-        ["timed", { durationSec: "abc" }, "Hold duration (seconds) must be greater than 0"],
+        [
+            "timed",
+            { reps: 30 },
+            "Hold duration (seconds) must be greater than 0",
+        ],
+        [
+            "timed",
+            { durationSec: "abc" },
+            "Hold duration (seconds) must be greater than 0",
+        ],
         [
             "cardio",
             { durationSec: 1500, runType: "Easy Run" },
@@ -162,8 +182,16 @@ const weightedSet: ExistingSet = {
     weightKg: 60,
     reps: 8,
 };
-const bodyweightSet: ExistingSet = { ...EMPTY, trackingType: "bodyweight", reps: 12 };
-const timedSet: ExistingSet = { ...EMPTY, trackingType: "timed", durationSec: 60 };
+const bodyweightSet: ExistingSet = {
+    ...EMPTY,
+    trackingType: "bodyweight",
+    reps: 12,
+};
+const timedSet: ExistingSet = {
+    ...EMPTY,
+    trackingType: "timed",
+    durationSec: 60,
+};
 const run: ExistingSet = {
     ...EMPTY,
     trackingType: "cardio",
@@ -175,14 +203,34 @@ const run: ExistingSet = {
 describe("applySetPatch accepts a patch that leaves a whole set", () => {
     it.each([
         ["weighted", weightedSet, { weightKg: "62.5" }, { weightKg: 62.5 }],
-        ["weighted", weightedSet, { reps: 10, notes: "  " }, { reps: 10, notes: null }],
+        [
+            "weighted",
+            weightedSet,
+            { reps: 10, notes: "  " },
+            { reps: 10, notes: null },
+        ],
         ["bodyweight", bodyweightSet, { reps: 15 }, { reps: 15 }],
         ["bodyweight", bodyweightSet, { weightKg: null }, {}],
         ["timed", timedSet, { durationSec: 75.5 }, { durationSec: 75.5 }],
         ["cardio", run, { durationSec: 1622.7 }, { durationSec: 1623 }],
-        ["cardio", run, { distanceKm: 5.25, workoutType: "Long Run" }, { distanceKm: 5.25, workoutType: "Long Run" }],
-        ["cardio (unspecified run)", run, { workoutType: "" }, { workoutType: null }],
-        ["weighted (free-form tag)", weightedSet, { workoutType: " Upper Body " }, { workoutType: "Upper Body" }],
+        [
+            "cardio",
+            run,
+            { distanceKm: 5.25, workoutType: "Long Run" },
+            { distanceKm: 5.25, workoutType: "Long Run" },
+        ],
+        [
+            "cardio (unspecified run)",
+            run,
+            { workoutType: "" },
+            { workoutType: null },
+        ],
+        [
+            "weighted (free-form tag)",
+            weightedSet,
+            { workoutType: " Upper Body " },
+            { workoutType: "Upper Body" },
+        ],
     ] as const)("%s %j", (_label, existing, rawPatch, patch) => {
         expect(applySetPatch(existing, rawPatch)).toEqual({ ok: true, patch });
     });
@@ -198,18 +246,68 @@ describe("applySetPatch accepts a patch that leaves a whole set", () => {
 
 describe("applySetPatch rejects a patch that breaks the set shape", () => {
     it.each([
-        ["weighted", weightedSet, { reps: null }, "Reps must be a positive whole number"],
-        ["weighted", weightedSet, { weightKg: "" }, "Weight (kg) must be 0 or greater"],
-        ["weighted", weightedSet, { reps: 2.5 }, "Reps must be a positive whole number"],
-        ["bodyweight", bodyweightSet, { reps: "abc" }, "Reps must be a positive whole number"],
-        ["timed", timedSet, { durationSec: 0 }, "Hold duration (seconds) must be greater than 0"],
-        ["cardio", run, { durationSec: null }, "Duration must be greater than 0"],
-        ["cardio", run, { distanceKm: -1 }, "Distance (km) must be greater than 0"],
+        [
+            "weighted",
+            weightedSet,
+            { reps: null },
+            "Reps must be a positive whole number",
+        ],
+        [
+            "weighted",
+            weightedSet,
+            { weightKg: "" },
+            "Weight (kg) must be 0 or greater",
+        ],
+        [
+            "weighted",
+            weightedSet,
+            { reps: 2.5 },
+            "Reps must be a positive whole number",
+        ],
+        [
+            "bodyweight",
+            bodyweightSet,
+            { reps: "abc" },
+            "Reps must be a positive whole number",
+        ],
+        [
+            "timed",
+            timedSet,
+            { durationSec: 0 },
+            "Hold duration (seconds) must be greater than 0",
+        ],
+        [
+            "cardio",
+            run,
+            { durationSec: null },
+            "Duration must be greater than 0",
+        ],
+        [
+            "cardio",
+            run,
+            { distanceKm: -1 },
+            "Distance (km) must be greater than 0",
+        ],
         ["cardio", run, { workoutType: "Sprint" }, "Invalid run type"],
-        ["cardio", run, { weightKg: 20 }, "Weight does not apply to a cardio set"],
+        [
+            "cardio",
+            run,
+            { weightKg: 20 },
+            "Weight does not apply to a cardio set",
+        ],
         ["cardio", run, { reps: 5 }, "Reps do not apply to a cardio set"],
-        ["timed", timedSet, { distanceKm: 1 }, "Distance does not apply to a timed set"],
-        ["bodyweight", bodyweightSet, { durationSec: 30 }, "Duration does not apply to a bodyweight set"],
+        [
+            "timed",
+            timedSet,
+            { distanceKm: 1 },
+            "Distance does not apply to a timed set",
+        ],
+        [
+            "bodyweight",
+            bodyweightSet,
+            { durationSec: 30 },
+            "Duration does not apply to a bodyweight set",
+        ],
         ["weighted", weightedSet, { workoutType: 3 }, "Invalid workoutType"],
     ] as const)("%s %j → %s", (_label, existing, rawPatch, error) => {
         expect(applySetPatch(existing, rawPatch)).toEqual({ ok: false, error });
@@ -219,10 +317,18 @@ describe("applySetPatch rejects a patch that breaks the set shape", () => {
 describe("summarizeSet", () => {
     it.each([
         ["weighted", weightedSet, "60 kg × 8"],
-        ["weighted, fractional kg", { ...weightedSet, weightKg: 62.25 }, "62.3 kg × 8"],
+        [
+            "weighted, fractional kg",
+            { ...weightedSet, weightKg: 62.25 },
+            "62.3 kg × 8",
+        ],
         ["weighted, no weight", { ...weightedSet, weightKg: null }, "8 reps"],
         ["weighted, no reps", { ...weightedSet, reps: null }, "60 kg"],
-        ["weighted, empty", { ...weightedSet, weightKg: null, reps: null }, "Set"],
+        [
+            "weighted, empty",
+            { ...weightedSet, weightKg: null, reps: null },
+            "Set",
+        ],
         ["bodyweight", bodyweightSet, "12 reps"],
         ["bodyweight, empty", { ...bodyweightSet, reps: null }, "Bodyweight"],
         ["timed, seconds", { ...timedSet, durationSec: 45 }, "45s hold"],
@@ -230,7 +336,11 @@ describe("summarizeSet", () => {
         ["timed, empty", { ...timedSet, durationSec: null }, "Timed hold"],
         ["cardio", { ...run, distanceKm: 5.256 }, "5.26 km · 25m"],
         ["cardio, distance only", { ...run, durationSec: null }, "5 km"],
-        ["cardio, empty", { ...run, distanceKm: null, durationSec: null }, "Cardio"],
+        [
+            "cardio, empty",
+            { ...run, distanceKm: null, durationSec: null },
+            "Cardio",
+        ],
     ] as const)("%s → %s", (_label, set, summary) => {
         expect(summarizeSet(set)).toBe(summary);
     });

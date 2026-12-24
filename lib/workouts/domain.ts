@@ -5,7 +5,12 @@
  */
 
 /** How an exercise records effort. See "Tracking type" and "Set shape". */
-export const TRACKING_TYPES = ["weighted", "bodyweight", "timed", "cardio"] as const;
+export const TRACKING_TYPES = [
+    "weighted",
+    "bodyweight",
+    "timed",
+    "cardio",
+] as const;
 export type TrackingType = (typeof TRACKING_TYPES)[number];
 
 export const MUSCLE_GROUPS = [
