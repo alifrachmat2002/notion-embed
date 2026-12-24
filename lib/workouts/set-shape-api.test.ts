@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetDbCache } from "@/lib/db/client";
+import {
+    createSessionToken,
+    hashPasscode,
+    SESSION_COOKIE_NAME,
+} from "@/lib/auth/session";
+import { POST as postExercise } from "@/app/api/exercises/route";
+import { POST as postWorkout } from "@/app/api/workouts/route";
+import { PATCH as patchWorkout } from "@/app/api/workouts/[id]/route";
+import type { TrackingType } from "@/lib/workouts/domain";
+
+const ORIGINAL_ENV = { ...process.env };
+
+function authHeaders() {
+    return {
+        "Content-Type": "application/json",
+        cookie: `${SESSION_COOKIE_NAME}=${createSessionToken()}`,
+    };
+}
+
+beforeEach(() => {
+    process.env.APP_PASSCODE_HASH = hashPasscode("2468");
+    process.env.SESSION_SECRET = "test-secret-for-set-shape-api";
+    process.env.TURSO_DATABASE_URL = ":memory:";
+    delete process.env.TURSO_AUTH_TOKEN;
+    resetDbCache();
+});
+
+afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    resetDbCache();
+});
+
+async function createExercise(
+    name: string,
+    trackingType: TrackingType,
+): Promise<number> {
+    const res = await postExercise(
+        new Request("http://localhost/api/exercises", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ name, trackingType }),
+        }),
+    );
+    expect(res.status).toBe(201);
+    const { exercise } = (await res.json()) as { exercise: { id: number } };
+    return exercise.id;
+}
+
+function postLog(body: Record<string, unknown>) {
+    return postWorkout(
+        new Request("http://localhost/api/workouts", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify(body),
+        }),
+    );
+}
+
+async function logSet(body: Record<string, unknown>): Promise<number> {
+    const res = await postLog({ date: "2026-04-01", ...body });
+    expect(res.status).toBe(201);
+    const { sets } = (await res.json()) as { sets: { id: number }[] };
+    return sets[0].id;
+}
+
+function patchSet(id: number, body: Record<string, unknown>) {
+    return patchWorkout(
+        new Request(`http://localhost/api/workouts/${id}`, {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ id: String(id) }) },
+    );
+}
+
+async function logWeightedSet(): Promise<number> {
+    const exerciseId = await createExercise("Bench Press", "weighted");
+    return logSet({
+        mode: "strength",
+        exerciseId,
+        sets: [{ weightKg: 60, reps: 8 }],
+    });
+}
+
+async function logRun(): Promise<number> {
+    return logSet({
+        mode: "cardio",
+        distanceKm: 5,
+        durationSec: 1500,
+        runType: "Easy Run",
+    });
+}
+
+describe("PATCH /api/workouts/[id] keeps the set shape", () => {
+    it("refuses to clear the reps of a weighted set", async () => {
+        const id = await logWeightedSet();
+
+        const res = await patchSet(id, { reps: null });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("refuses to clear the duration of a run", async () => {
+        const id = await logRun();
+
+        const res = await patchSet(id, { durationSec: null });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("refuses a weight on a run", async () => {
+        const id = await logRun();
+
+        const res = await patchSet(id, { weightKg: 20 });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("refuses a distance on a timed hold", async () => {
+        const exerciseId = await createExercise("Plank", "timed");
+        const id = await logSet({
+            mode: "strength",
+            exerciseId,
+            sets: [{ durationSec: 60 }],
+        });
+
+        const res = await patchSet(id, { distanceKm: 1 });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("rounds an edited run duration to whole seconds, as logging does", async () => {
+        const id = await logRun();
+
+        const res = await patchSet(id, { durationSec: 1622.7 });
+
+        expect(res.status).toBe(200);
+        const { set } = (await res.json()) as { set: { durationSec: number } };
+        expect(set.durationSec).toBe(1623);
+    });
+
+    it("still applies a valid edit", async () => {
+        const id = await logWeightedSet();
+
+        const res = await patchSet(id, { weightKg: 62.5, notes: " PR " });
+
+        expect(res.status).toBe(200);
+        const { set } = (await res.json()) as {
+            set: { weightKg: number; reps: number; notes: string };
+        };
+        expect(set).toMatchObject({ weightKg: 62.5, reps: 8, notes: "PR" });
+    });
+});

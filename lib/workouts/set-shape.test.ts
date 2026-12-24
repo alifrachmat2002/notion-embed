@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseNewSet, parseNewSets } from "./set-shape";
+import {
+    applySetPatch,
+    parseNewSet,
+    parseNewSets,
+    type ExistingSet,
+} from "./set-shape";
 
 describe("parseNewSet", () => {
     it.each([
@@ -138,5 +143,74 @@ describe("parseNewSets", () => {
             ok: false,
             error,
         });
+    });
+});
+
+const EMPTY = {
+    weightKg: null,
+    reps: null,
+    durationSec: null,
+    distanceKm: null,
+    workoutType: null,
+    notes: null,
+};
+
+const weightedSet: ExistingSet = {
+    ...EMPTY,
+    trackingType: "weighted",
+    weightKg: 60,
+    reps: 8,
+};
+const bodyweightSet: ExistingSet = { ...EMPTY, trackingType: "bodyweight", reps: 12 };
+const timedSet: ExistingSet = { ...EMPTY, trackingType: "timed", durationSec: 60 };
+const run: ExistingSet = {
+    ...EMPTY,
+    trackingType: "cardio",
+    distanceKm: 5,
+    durationSec: 1500,
+    workoutType: "Easy Run",
+};
+
+describe("applySetPatch accepts a patch that leaves a whole set", () => {
+    it.each([
+        ["weighted", weightedSet, { weightKg: "62.5" }, { weightKg: 62.5 }],
+        ["weighted", weightedSet, { reps: 10, notes: "  " }, { reps: 10, notes: null }],
+        ["bodyweight", bodyweightSet, { reps: 15 }, { reps: 15 }],
+        ["bodyweight", bodyweightSet, { weightKg: null }, {}],
+        ["timed", timedSet, { durationSec: 75.5 }, { durationSec: 75.5 }],
+        ["cardio", run, { durationSec: 1622.7 }, { durationSec: 1623 }],
+        ["cardio", run, { distanceKm: 5.25, workoutType: "Long Run" }, { distanceKm: 5.25, workoutType: "Long Run" }],
+        ["cardio (unspecified run)", run, { workoutType: "" }, { workoutType: null }],
+        ["weighted (free-form tag)", weightedSet, { workoutType: " Upper Body " }, { workoutType: "Upper Body" }],
+    ] as const)("%s %j", (_label, existing, rawPatch, patch) => {
+        expect(applySetPatch(existing, rawPatch)).toEqual({ ok: true, patch });
+    });
+
+    it("leaves a measure the set never had alone instead of re-checking it", () => {
+        const legacyHold: ExistingSet = { ...timedSet, weightKg: 10 };
+        expect(applySetPatch(legacyHold, { durationSec: 90 })).toEqual({
+            ok: true,
+            patch: { durationSec: 90 },
+        });
+    });
+});
+
+describe("applySetPatch rejects a patch that breaks the set shape", () => {
+    it.each([
+        ["weighted", weightedSet, { reps: null }, "Reps must be a positive whole number"],
+        ["weighted", weightedSet, { weightKg: "" }, "Weight (kg) must be 0 or greater"],
+        ["weighted", weightedSet, { reps: 2.5 }, "Reps must be a positive whole number"],
+        ["bodyweight", bodyweightSet, { reps: "abc" }, "Reps must be a positive whole number"],
+        ["timed", timedSet, { durationSec: 0 }, "Hold duration (seconds) must be greater than 0"],
+        ["cardio", run, { durationSec: null }, "Duration must be greater than 0"],
+        ["cardio", run, { distanceKm: -1 }, "Distance (km) must be greater than 0"],
+        ["cardio", run, { workoutType: "Sprint" }, "Invalid run type"],
+        ["cardio", run, { weightKg: 20 }, "Weight does not apply to a cardio set"],
+        ["cardio", run, { reps: 5 }, "Reps do not apply to a cardio set"],
+        ["timed", timedSet, { distanceKm: 1 }, "Distance does not apply to a timed set"],
+        ["bodyweight", bodyweightSet, { durationSec: 30 }, "Duration does not apply to a bodyweight set"],
+        ["weighted", weightedSet, { workoutType: 3 }, "Invalid workoutType"],
+    ] as const)("%s %j → %s", (_label, existing, rawPatch, error) => {
+        expect(applySetPatch(existing, rawPatch)).toEqual({ ok: false, error });
     });
 });

@@ -175,3 +175,75 @@ export function parseNewSets(
     }
     return { ok: true, sets };
 }
+
+/** A stored set, as far as its shape goes. */
+export type ExistingSet = SetValues & { trackingType: TrackingType };
+
+const MEASURE_NOUN: Record<Measure, string> = {
+    weightKg: "Weight does",
+    reps: "Reps do",
+    durationSec: "Duration does",
+    distanceKm: "Distance does",
+};
+
+function toPatchNumber(value: unknown): number | null {
+    if (value === null || value === "") return null;
+    return toFiniteNumber(value) ?? Number.NaN;
+}
+
+/**
+ * Checks an edit against the set it would produce, not field by field: the
+ * patch is merged over the stored set and the result must still have the
+ * shape its tracking type requires. A patch may not introduce a measure the
+ * tracking type doesn't record. Measures already stored outside the shape
+ * (from the Notion import) are left as they are. A run may drop its run type
+ * and become an unspecified run; a new run may not start as one.
+ *
+ * Returns only the fields the patch touched, normalized for storage.
+ */
+export function applySetPatch(
+    existing: ExistingSet,
+    rawPatch: Record<string, unknown>,
+): { ok: true; patch: Partial<SetValues> } | { ok: false; error: string } {
+    const { trackingType } = existing;
+    const recorded = new Set<Measure>(MEASURES[trackingType]);
+    const patch: Partial<SetValues> = {};
+
+    for (const field of Object.keys(MEASURE_NOUN) as Measure[]) {
+        if (rawPatch[field] === undefined) continue;
+        let value = toPatchNumber(rawPatch[field]);
+        if (!recorded.has(field)) {
+            if (value === null) continue;
+            return {
+                ok: false,
+                error: `${MEASURE_NOUN[field]} not apply to a ${trackingType} set`,
+            };
+        }
+        if (trackingType === "cardio" && field === "durationSec" && value !== null) {
+            value = Math.round(value);
+        }
+        patch[field] = value;
+    }
+
+    const error = shapeError(trackingType, { ...existing, ...patch });
+    if (error) return { ok: false, error };
+
+    const workoutType = rawPatch.workoutType;
+    if (workoutType !== undefined) {
+        if (workoutType === null || workoutType === "") {
+            patch.workoutType = null;
+        } else if (typeof workoutType !== "string") {
+            return { ok: false, error: "Invalid workoutType" };
+        } else if (trackingType === "cardio" && !isRunType(workoutType)) {
+            return { ok: false, error: "Invalid run type" };
+        } else {
+            patch.workoutType = workoutType.trim();
+        }
+    }
+
+    if (rawPatch.notes !== undefined) {
+        patch.notes = toNotes(rawPatch.notes);
+    }
+
+    return { ok: true, patch };
+}
