@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireWriteAuth } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db/client";
-import { updateExercise } from "@/lib/db/repository";
-import { isMuscleGroup, isTrackingType } from "@/lib/workouts/domain";
+import {
+    getExerciseById,
+    getExerciseUsage,
+    updateExercise,
+} from "@/lib/db/repository";
+import type { AppDb } from "@/lib/db/client";
+import {
+    isMuscleGroup,
+    isTrackingType,
+    type TrackingType,
+} from "@/lib/workouts/domain";
 
 export async function PATCH(
     request: Request,
@@ -73,6 +82,20 @@ export async function PATCH(
 
     try {
         const db = await getDb();
+
+        if (patch.trackingType !== undefined) {
+            const conflict = await trackingTypeConflict(
+                db,
+                exerciseId,
+                patch.trackingType,
+            );
+            if (conflict) {
+                return NextResponse.json(conflict.body, {
+                    status: conflict.status,
+                });
+            }
+        }
+
         const updated = await updateExercise(db, exerciseId, patch);
         if (!updated) {
             return NextResponse.json(
@@ -87,4 +110,40 @@ export async function PATCH(
         const status = message.toLowerCase().includes("unique") ? 409 : 400;
         return NextResponse.json({ error: message }, { status });
     }
+}
+
+/**
+ * Policy: a tracking type is fixed once anything depends on it. Logged sets
+ * were recorded in the old set shape, and menus only hold strength exercises,
+ * so the change is refused rather than migrating or orphaning that data.
+ */
+async function trackingTypeConflict(
+    db: AppDb,
+    exerciseId: number,
+    next: TrackingType,
+): Promise<{ status: number; body: { error: string } } | null> {
+    const exercise = await getExerciseById(db, exerciseId);
+    if (!exercise) {
+        return { status: 404, body: { error: "Exercise not found" } };
+    }
+    if (exercise.trackingType === next) return null;
+
+    const { setCount, menuNames } = await getExerciseUsage(db, exerciseId);
+    if (setCount > 0) {
+        return {
+            status: 409,
+            body: {
+                error: `${exercise.name} already has logged sets (${setCount}) recorded as ${exercise.trackingType}, so its tracking type can't change. Create a new exercise instead.`,
+            },
+        };
+    }
+    if (next === "cardio" && menuNames.length > 0) {
+        return {
+            status: 409,
+            body: {
+                error: `${exercise.name} is in ${menuNames.length === 1 ? "menu" : "menus"} ${menuNames.join(", ")}, which only hold strength exercises. Remove it there before making it cardio.`,
+            },
+        };
+    }
+    return null;
 }

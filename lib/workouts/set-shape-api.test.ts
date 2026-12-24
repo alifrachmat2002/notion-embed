@@ -6,6 +6,8 @@ import {
     SESSION_COOKIE_NAME,
 } from "@/lib/auth/session";
 import { POST as postExercise } from "@/app/api/exercises/route";
+import { PATCH as patchExercise } from "@/app/api/exercises/[id]/route";
+import { POST as postMenu } from "@/app/api/menus/route";
 import { POST as postWorkout } from "@/app/api/workouts/route";
 import { PATCH as patchWorkout } from "@/app/api/workouts/[id]/route";
 import type { TrackingType } from "@/lib/workouts/domain";
@@ -191,5 +193,69 @@ describe("POST /api/workouts cardio mode picks a cardio exercise", () => {
             sets: { exerciseName: string }[];
         };
         expect(sets[0].exerciseName).toBe("Trail Run");
+    });
+});
+
+describe("PATCH /api/exercises/[id] guards the tracking type", () => {
+    function changeTrackingType(id: number, trackingType: TrackingType) {
+        return patchExercise(
+            new Request(`http://localhost/api/exercises/${id}`, {
+                method: "PATCH",
+                headers: authHeaders(),
+                body: JSON.stringify({ trackingType }),
+            }),
+            { params: Promise.resolve({ id: String(id) }) },
+        );
+    }
+
+    async function addToMenu(exerciseId: number) {
+        const res = await postMenu(
+            new Request("http://localhost/api/menus", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({ name: "Push Day", exerciseIds: [exerciseId] }),
+            }),
+        );
+        expect(res.status).toBe(201);
+    }
+
+    it("refuses to change the tracking type of an exercise that has sets", async () => {
+        const exerciseId = await createExercise("Push-up", "bodyweight");
+        await logSet({ mode: "strength", exerciseId, sets: [{ reps: 20 }] });
+
+        const res = await changeTrackingType(exerciseId, "weighted");
+
+        expect(res.status).toBe(409);
+        const { error } = (await res.json()) as { error: string };
+        expect(error).toContain("already has logged sets");
+    });
+
+    it("refuses to make an exercise cardio while it sits in a menu", async () => {
+        const exerciseId = await createExercise("Burpee", "bodyweight");
+        await addToMenu(exerciseId);
+
+        const res = await changeTrackingType(exerciseId, "cardio");
+
+        expect(res.status).toBe(409);
+        const { error } = (await res.json()) as { error: string };
+        expect(error).toContain("Push Day");
+    });
+
+    it("allows a strength change for an exercise in a menu with no sets", async () => {
+        const exerciseId = await createExercise("Dip", "bodyweight");
+        await addToMenu(exerciseId);
+
+        const res = await changeTrackingType(exerciseId, "weighted");
+
+        expect(res.status).toBe(200);
+    });
+
+    it("allows resending the same tracking type for an exercise with sets", async () => {
+        const exerciseId = await createExercise("Pull-up", "bodyweight");
+        await logSet({ mode: "strength", exerciseId, sets: [{ reps: 8 }] });
+
+        const res = await changeTrackingType(exerciseId, "bodyweight");
+
+        expect(res.status).toBe(200);
     });
 });

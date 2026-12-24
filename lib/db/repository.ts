@@ -177,6 +177,32 @@ export async function updateExercise(
     return updated ?? null;
 }
 
+/**
+ * What already refers to an exercise: how many sets are logged against it and
+ * which menus list it. Used to guard changes that would orphan those records.
+ */
+export async function getExerciseUsage(
+    db: AppDb,
+    id: number,
+): Promise<{ setCount: number; menuNames: string[] }> {
+    const [{ setCount }] = await db
+        .select({ setCount: sql<number>`count(*)` })
+        .from(workoutSets)
+        .where(eq(workoutSets.exerciseId, id));
+
+    const menus = await db
+        .select({ name: workoutMenus.name })
+        .from(workoutMenuItems)
+        .innerJoin(workoutMenus, eq(workoutMenuItems.menuId, workoutMenus.id))
+        .where(eq(workoutMenuItems.exerciseId, id))
+        .orderBy(asc(workoutMenus.name));
+
+    return {
+        setCount: Number(setCount ?? 0),
+        menuNames: menus.map((menu) => menu.name),
+    };
+}
+
 export async function createWorkoutSet(
     db: AppDb,
     input: CreateWorkoutSetInput,
