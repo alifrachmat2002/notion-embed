@@ -11,11 +11,9 @@ import {
     getRecentWorkouts,
     getWorkoutSetById,
     listWorkoutSets,
+    type CreateWorkoutSetInput,
 } from "@/lib/db/repository";
-import {
-    validateCardioRun,
-    validateStrengthSets,
-} from "@/lib/workouts/validation";
+import { parseNewSet, parseNewSets } from "@/lib/workouts/set-shape";
 
 export async function GET(request: Request) {
     const url = new URL(request.url);
@@ -70,39 +68,56 @@ export async function POST(request: Request) {
     const mode = body.mode;
 
     if (mode === "cardio") {
-        const result = validateCardioRun({
-            date: body.date,
-            distanceKm: body.distanceKm,
-            durationSec: body.durationSec,
-            durationMin: body.durationMin,
-            runType: body.runType,
-            notes: body.notes,
-        });
+        const date =
+            typeof body.date === "string" ? normalizeDateKey(body.date) : null;
+        if (!date) {
+            return NextResponse.json(
+                { error: "A valid date (YYYY-MM-DD) is required" },
+                { status: 400 },
+            );
+        }
+
+        const result = parseNewSet("cardio", body);
         if (!result.ok) {
             return NextResponse.json({ error: result.error }, { status: 400 });
         }
 
-        let exercise =
+        // An explicit exercise must exist; without one, runs go to "Running",
+        // which is created on first use.
+        const explicitId =
             typeof body.exerciseId === "number" &&
             Number.isInteger(body.exerciseId)
-                ? await getExerciseById(db, body.exerciseId)
-                : await getExerciseByName(db, "Running");
+                ? body.exerciseId
+                : null;
+        const exercise =
+            explicitId !== null
+                ? await getExerciseById(db, explicitId)
+                : ((await getExerciseByName(db, "Running")) ??
+                  (await createExercise(db, {
+                      name: "Running",
+                      muscleGroup: null,
+                      trackingType: "cardio",
+                  })));
 
         if (!exercise) {
-            exercise = await createExercise(db, {
-                name: "Running",
-                muscleGroup: null,
-                trackingType: "cardio",
-            });
+            return NextResponse.json(
+                { error: "Exercise not found" },
+                { status: 404 },
+            );
+        }
+        if (exercise.trackingType !== "cardio") {
+            return NextResponse.json(
+                {
+                    error: `${exercise.name} is not a cardio exercise — switch to Strength mode to log it`,
+                },
+                { status: 400 },
+            );
         }
 
         const created = await createWorkoutSet(db, {
-            date: result.run.date,
+            date,
             exerciseId: exercise.id,
-            workoutType: result.run.workoutType,
-            distanceKm: result.run.distanceKm,
-            durationSec: result.run.durationSec,
-            notes: result.run.notes,
+            ...result.set,
         });
 
         const joined = await getWorkoutSetById(db, created.id);
@@ -138,10 +153,7 @@ export async function POST(request: Request) {
             );
         }
 
-        const validated = validateStrengthSets(
-            exercise.trackingType,
-            body.sets,
-        );
+        const validated = parseNewSets(exercise.trackingType, body.sets);
         if (!validated.ok) {
             return NextResponse.json(
                 { error: validated.error },
@@ -151,13 +163,10 @@ export async function POST(request: Request) {
 
         const created = await createWorkoutSets(
             db,
-            validated.sets.map((s) => ({
+            validated.sets.map((set) => ({
                 date,
                 exerciseId: exercise.id,
-                weightKg: s.weightKg,
-                reps: s.reps,
-                durationSec: s.durationSec,
-                notes: s.notes,
+                ...set,
             })),
         );
 
@@ -188,14 +197,7 @@ export async function POST(request: Request) {
             );
         }
 
-        const setsToInsert: {
-            date: string;
-            exerciseId: number;
-            weightKg: number | null;
-            reps: number | null;
-            durationSec: number | null;
-            notes: string | null;
-        }[] = [];
+        const setsToInsert: CreateWorkoutSetInput[] = [];
 
         for (let i = 0; i < body.items.length; i += 1) {
             const rawItem = body.items[i] as Record<string, unknown> | null;
@@ -222,7 +224,7 @@ export async function POST(request: Request) {
                 );
             }
 
-            const validated = validateStrengthSets(
+            const validated = parseNewSets(
                 exercise.trackingType,
                 rawItem.sets,
             );
@@ -233,15 +235,8 @@ export async function POST(request: Request) {
                 );
             }
 
-            for (const s of validated.sets) {
-                setsToInsert.push({
-                    date,
-                    exerciseId: exercise.id,
-                    weightKg: s.weightKg,
-                    reps: s.reps,
-                    durationSec: s.durationSec,
-                    notes: s.notes,
-                });
+            for (const set of validated.sets) {
+                setsToInsert.push({ date, exerciseId: exercise.id, ...set });
             }
         }
 

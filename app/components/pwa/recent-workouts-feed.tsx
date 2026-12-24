@@ -1,51 +1,7 @@
 "use client";
 
 import type { WorkoutSetWithExercise } from "@/lib/db/repository";
-
-function formatDuration(seconds: number): string {
-    if (seconds < 60) {
-        return `${Math.round(seconds)}s`;
-    }
-    const totalSec = Math.round(seconds);
-    const mins = Math.floor(totalSec / 60);
-    const remSec = totalSec % 60;
-    return remSec === 0 ? `${mins}m` : `${mins}m ${remSec}s`;
-}
-
-export function formatSetSummary(set: WorkoutSetWithExercise): string {
-    if (set.trackingType === "cardio") {
-        const parts: string[] = [];
-        if (set.distanceKm !== null) {
-            parts.push(`${Number(set.distanceKm.toFixed(2))} km`);
-        }
-        if (set.durationSec !== null) {
-            parts.push(formatDuration(set.durationSec));
-        }
-        return parts.join(" · ") || "Cardio";
-    }
-
-    if (set.trackingType === "timed") {
-        return set.durationSec !== null
-            ? `${formatDuration(set.durationSec)} hold`
-            : "Timed hold";
-    }
-
-    if (set.trackingType === "bodyweight") {
-        return set.reps !== null ? `${set.reps} reps` : "Bodyweight";
-    }
-
-    // weighted
-    if (set.weightKg !== null && set.reps !== null) {
-        return `${Number(set.weightKg.toFixed(1))} kg × ${set.reps}`;
-    }
-    if (set.reps !== null) {
-        return `${set.reps} reps`;
-    }
-    if (set.weightKg !== null) {
-        return `${Number(set.weightKg.toFixed(1))} kg`;
-    }
-    return "Set";
-}
+import { summarizeSet } from "@/lib/workouts/set-shape";
 
 export function formatDateHeading(dateStr: string): string {
     const [year, month, day] = dateStr.split("-").map(Number);
@@ -97,7 +53,7 @@ export function WorkoutSetList({
                         </div>
 
                         <div className="shrink-0 text-right text-sm font-medium text-strong tabular-nums">
-                            {formatSetSummary(set)}
+                            {summarizeSet(set)}
                         </div>
                     </div>
                 );

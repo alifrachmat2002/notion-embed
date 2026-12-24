@@ -7,16 +7,7 @@ import {
     getWorkoutSetById,
     updateWorkoutSet,
 } from "@/lib/db/repository";
-import { RUN_TYPES } from "@/lib/db/schema";
-
-const RUN_TYPE_SET = new Set<string>(RUN_TYPES);
-
-function toOptionalNumber(value: unknown): number | null | undefined {
-    if (value === undefined) return undefined;
-    if (value === null || value === "") return null;
-    const n = typeof value === "number" ? value : Number(value);
-    return Number.isFinite(n) ? n : Number.NaN;
-}
+import { applySetPatch } from "@/lib/workouts/set-shape";
 
 export async function PATCH(
     request: Request,
@@ -53,8 +44,7 @@ export async function PATCH(
         );
     }
 
-    const patch: Parameters<typeof updateWorkoutSet>[2] = {};
-
+    let date: string | undefined;
     if (body.date !== undefined) {
         const normalized =
             typeof body.date === "string" ? normalizeDateKey(body.date) : null;
@@ -64,92 +54,15 @@ export async function PATCH(
                 { status: 400 },
             );
         }
-        patch.date = normalized;
+        date = normalized;
     }
 
-    const weightKg = toOptionalNumber(body.weightKg);
-    if (weightKg !== undefined) {
-        if (weightKg !== null && (Number.isNaN(weightKg) || weightKg < 0)) {
-            return NextResponse.json(
-                { error: "Weight must be 0 or greater" },
-                { status: 400 },
-            );
-        }
-        patch.weightKg = weightKg;
+    const shaped = applySetPatch(existing, body);
+    if (!shaped.ok) {
+        return NextResponse.json({ error: shaped.error }, { status: 400 });
     }
 
-    const reps = toOptionalNumber(body.reps);
-    if (reps !== undefined) {
-        if (
-            reps !== null &&
-            (Number.isNaN(reps) || !Number.isInteger(reps) || reps <= 0)
-        ) {
-            return NextResponse.json(
-                { error: "Reps must be a positive whole number" },
-                { status: 400 },
-            );
-        }
-        patch.reps = reps;
-    }
-
-    const durationSec = toOptionalNumber(body.durationSec);
-    if (durationSec !== undefined) {
-        if (
-            durationSec !== null &&
-            (Number.isNaN(durationSec) || durationSec <= 0)
-        ) {
-            return NextResponse.json(
-                { error: "Duration must be greater than 0" },
-                { status: 400 },
-            );
-        }
-        patch.durationSec = durationSec;
-    }
-
-    const distanceKm = toOptionalNumber(body.distanceKm);
-    if (distanceKm !== undefined) {
-        if (
-            distanceKm !== null &&
-            (Number.isNaN(distanceKm) || distanceKm <= 0)
-        ) {
-            return NextResponse.json(
-                { error: "Distance must be greater than 0" },
-                { status: 400 },
-            );
-        }
-        patch.distanceKm = distanceKm;
-    }
-
-    if (body.workoutType !== undefined) {
-        if (body.workoutType === null || body.workoutType === "") {
-            patch.workoutType = null;
-        } else if (typeof body.workoutType === "string") {
-            if (
-                existing.trackingType === "cardio" &&
-                !RUN_TYPE_SET.has(body.workoutType)
-            ) {
-                return NextResponse.json(
-                    { error: "Invalid run type" },
-                    { status: 400 },
-                );
-            }
-            patch.workoutType = body.workoutType.trim();
-        } else {
-            return NextResponse.json(
-                { error: "Invalid workoutType" },
-                { status: 400 },
-            );
-        }
-    }
-
-    if (body.notes !== undefined) {
-        patch.notes =
-            typeof body.notes === "string" && body.notes.trim()
-                ? body.notes.trim()
-                : null;
-    }
-
-    await updateWorkoutSet(db, setId, patch);
+    await updateWorkoutSet(db, setId, { date, ...shaped.patch });
     const updated = await getWorkoutSetById(db, setId);
 
     return NextResponse.json({ set: updated });

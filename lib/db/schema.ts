@@ -7,27 +7,7 @@ import {
     text,
     uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-
-export const TRACKING_TYPES = ["weighted", "bodyweight", "timed", "cardio"] as const;
-export type TrackingType = (typeof TRACKING_TYPES)[number];
-
-export const MUSCLE_GROUPS = [
-    "chest",
-    "back",
-    "shoulders",
-    "arms",
-    "core",
-    "legs",
-] as const;
-export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
-
-export const RUN_TYPES = [
-    "Easy Run",
-    "Tempo Run",
-    "Interval",
-    "Long Run",
-] as const;
-export type RunType = (typeof RUN_TYPES)[number];
+import type { MuscleGroup, TrackingType } from "@/lib/workouts/domain";
 
 export const exercises = sqliteTable("exercises", {
     id: integer("id").primaryKey({ autoIncrement: true }),
