@@ -154,3 +154,42 @@ describe("PATCH /api/workouts/[id] keeps the set shape", () => {
         expect(set).toMatchObject({ weightKg: 62.5, reps: 8, notes: "PR" });
     });
 });
+
+describe("POST /api/workouts cardio mode picks a cardio exercise", () => {
+    const run = {
+        mode: "cardio",
+        date: "2026-04-02",
+        distanceKm: 5,
+        durationSec: 1500,
+        runType: "Easy Run",
+    };
+
+    it("refuses to log a run onto a strength exercise", async () => {
+        const exerciseId = await createExercise("Bench Press", "weighted");
+
+        const res = await postLog({ ...run, exerciseId });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("answers 404 for an unknown exercise even when Running exists", async () => {
+        await logRun();
+
+        const res = await postLog({ ...run, exerciseId: 9999 });
+
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: "Exercise not found" });
+    });
+
+    it("logs onto a named cardio exercise", async () => {
+        const exerciseId = await createExercise("Trail Run", "cardio");
+
+        const res = await postLog({ ...run, exerciseId });
+
+        expect(res.status).toBe(201);
+        const { sets } = (await res.json()) as {
+            sets: { exerciseName: string }[];
+        };
+        expect(sets[0].exerciseName).toBe("Trail Run");
+    });
+});

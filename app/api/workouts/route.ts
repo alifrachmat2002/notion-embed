@@ -82,18 +82,36 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: result.error }, { status: 400 });
         }
 
-        let exercise =
+        // An explicit exercise must exist; without one, runs go to "Running",
+        // which is created on first use.
+        const explicitId =
             typeof body.exerciseId === "number" &&
             Number.isInteger(body.exerciseId)
-                ? await getExerciseById(db, body.exerciseId)
-                : await getExerciseByName(db, "Running");
+                ? body.exerciseId
+                : null;
+        const exercise =
+            explicitId !== null
+                ? await getExerciseById(db, explicitId)
+                : ((await getExerciseByName(db, "Running")) ??
+                  (await createExercise(db, {
+                      name: "Running",
+                      muscleGroup: null,
+                      trackingType: "cardio",
+                  })));
 
         if (!exercise) {
-            exercise = await createExercise(db, {
-                name: "Running",
-                muscleGroup: null,
-                trackingType: "cardio",
-            });
+            return NextResponse.json(
+                { error: "Exercise not found" },
+                { status: 404 },
+            );
+        }
+        if (exercise.trackingType !== "cardio") {
+            return NextResponse.json(
+                {
+                    error: `${exercise.name} is not a cardio exercise — switch to Strength mode to log it`,
+                },
+                { status: 400 },
+            );
         }
 
         const created = await createWorkoutSet(db, {
