@@ -247,3 +247,48 @@ export function applySetPatch(
 
     return { ok: true, patch };
 }
+
+function formatDuration(seconds: number): string {
+    const totalSec = Math.round(seconds);
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const remSec = totalSec % 60;
+    return remSec === 0 ? `${mins}m` : `${mins}m ${remSec}s`;
+}
+
+const formatKg = (kg: number) => `${Number(kg.toFixed(1))} kg`;
+
+/**
+ * One line for a logged set, reading only the measures its tracking type
+ * records ("60 kg × 8", "45s hold", "5.2 km · 25m"). Falls back to the
+ * tracking type's name when the set is missing what it should carry.
+ */
+export function summarizeSet(
+    set: Pick<ExistingSet, "trackingType" | Measure>,
+): string {
+    switch (set.trackingType) {
+        case "cardio": {
+            const parts: string[] = [];
+            if (set.distanceKm !== null) {
+                parts.push(`${Number(set.distanceKm.toFixed(2))} km`);
+            }
+            if (set.durationSec !== null) {
+                parts.push(formatDuration(set.durationSec));
+            }
+            return parts.join(" · ") || "Cardio";
+        }
+        case "timed":
+            return set.durationSec !== null
+                ? `${formatDuration(set.durationSec)} hold`
+                : "Timed hold";
+        case "bodyweight":
+            return set.reps !== null ? `${set.reps} reps` : "Bodyweight";
+        case "weighted":
+            if (set.weightKg !== null && set.reps !== null) {
+                return `${formatKg(set.weightKg)} × ${set.reps}`;
+            }
+            if (set.reps !== null) return `${set.reps} reps`;
+            if (set.weightKg !== null) return formatKg(set.weightKg);
+            return "Set";
+    }
+}

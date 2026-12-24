@@ -3,6 +3,7 @@ import {
     applySetPatch,
     parseNewSet,
     parseNewSets,
+    summarizeSet,
     type ExistingSet,
 } from "./set-shape";
 
@@ -212,5 +213,25 @@ describe("applySetPatch rejects a patch that breaks the set shape", () => {
         ["weighted", weightedSet, { workoutType: 3 }, "Invalid workoutType"],
     ] as const)("%s %j → %s", (_label, existing, rawPatch, error) => {
         expect(applySetPatch(existing, rawPatch)).toEqual({ ok: false, error });
+    });
+});
+
+describe("summarizeSet", () => {
+    it.each([
+        ["weighted", weightedSet, "60 kg × 8"],
+        ["weighted, fractional kg", { ...weightedSet, weightKg: 62.25 }, "62.3 kg × 8"],
+        ["weighted, no weight", { ...weightedSet, weightKg: null }, "8 reps"],
+        ["weighted, no reps", { ...weightedSet, reps: null }, "60 kg"],
+        ["weighted, empty", { ...weightedSet, weightKg: null, reps: null }, "Set"],
+        ["bodyweight", bodyweightSet, "12 reps"],
+        ["bodyweight, empty", { ...bodyweightSet, reps: null }, "Bodyweight"],
+        ["timed, seconds", { ...timedSet, durationSec: 45 }, "45s hold"],
+        ["timed, minutes", { ...timedSet, durationSec: 125 }, "2m 5s hold"],
+        ["timed, empty", { ...timedSet, durationSec: null }, "Timed hold"],
+        ["cardio", { ...run, distanceKm: 5.256 }, "5.26 km · 25m"],
+        ["cardio, distance only", { ...run, durationSec: null }, "5 km"],
+        ["cardio, empty", { ...run, distanceKm: null, durationSec: null }, "Cardio"],
+    ] as const)("%s → %s", (_label, set, summary) => {
+        expect(summarizeSet(set)).toBe(summary);
     });
 });
