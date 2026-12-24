@@ -15,9 +15,7 @@ export type SetValues = {
     notes: string | null;
 };
 
-export type NewSetResult =
-    | { ok: true; set: SetValues }
-    | { ok: false; error: string };
+type Rejected = { ok: false; error: string };
 
 function toFiniteNumber(value: unknown): number | null {
     if (value === null || value === undefined || value === "") return null;
@@ -35,49 +33,12 @@ const REPS_ERROR = "Reps must be a positive whole number";
 const isWholeReps = (n: number | null) =>
     n !== null && Number.isInteger(n) && n > 0;
 
-/** The measures each tracking type records; every other measure is null. */
-const MEASURES: Record<TrackingType, readonly Measure[]> = {
-    weighted: ["weightKg", "reps"],
-    bodyweight: ["reps"],
-    timed: ["durationSec"],
-    cardio: ["distanceKm", "durationSec"],
-};
-
-/** The measures a set of this tracking type records, in display order. */
-export function measuresOf(trackingType: TrackingType): readonly Measure[] {
-    return MEASURES[trackingType];
-}
-
-function readMeasures(
-    trackingType: TrackingType,
-    input: Record<string, unknown>,
-): Pick<SetValues, Measure> {
-    const measures: Pick<SetValues, Measure> = {
-        weightKg: null,
-        reps: null,
-        durationSec: null,
-        distanceKm: null,
-    };
-    for (const field of MEASURES[trackingType]) {
-        measures[field] = toFiniteNumber(input[field]);
-    }
-    if (trackingType === "cardio") {
-        if (measures.durationSec === null) {
-            const minutes = toFiniteNumber(input.durationMin);
-            measures.durationSec = minutes === null ? null : minutes * 60;
-        }
-        if (measures.durationSec !== null) {
-            measures.durationSec = Math.round(measures.durationSec);
-        }
-    }
-    return measures;
-}
-
 const isPositive = (n: number | null) => n !== null && n > 0;
 
 /**
- * Each measure a tracking type records, with the rule its value must meet
- * and the message shown when it doesn't. Order sets which error wins.
+ * The measures each tracking type records (every other measure stays null),
+ * with the rule each value must meet and the message shown when it doesn't.
+ * Order is display order, and sets which error wins.
  */
 const RULES: Record<
     TrackingType,
@@ -113,6 +74,44 @@ const RULES: Record<
     ],
 };
 
+/** The measures a set of this tracking type records, in display order. */
+export function measuresOf(trackingType: TrackingType): readonly Measure[] {
+    return RULES[trackingType].map((rule) => rule.field);
+}
+
+/** Runs store whole seconds, whether logged or edited. */
+function normalizeMeasure(
+    trackingType: TrackingType,
+    field: Measure,
+    value: number | null,
+): number | null {
+    return trackingType === "cardio" && field === "durationSec" && value !== null
+        ? Math.round(value)
+        : value;
+}
+
+function readMeasures(
+    trackingType: TrackingType,
+    input: Record<string, unknown>,
+): Pick<SetValues, Measure> {
+    const measures: Pick<SetValues, Measure> = {
+        weightKg: null,
+        reps: null,
+        durationSec: null,
+        distanceKm: null,
+    };
+    for (const field of measuresOf(trackingType)) {
+        let value = toFiniteNumber(input[field]);
+        // New runs may give their duration in minutes instead.
+        if (trackingType === "cardio" && field === "durationSec" && value === null) {
+            const minutes = toFiniteNumber(input.durationMin);
+            value = minutes === null ? null : minutes * 60;
+        }
+        measures[field] = normalizeMeasure(trackingType, field, value);
+    }
+    return measures;
+}
+
 /** The first rule the measures break for this tracking type, if any. */
 function shapeError(
     trackingType: TrackingType,
@@ -124,10 +123,15 @@ function shapeError(
     return broken ? broken.error : null;
 }
 
+/**
+ * One new set, from a request body: the measures its tracking type records
+ * (any others are dropped) plus notes, and for a run its run type. A run may
+ * give `durationMin` in place of `durationSec`, and its run type as `runType`.
+ */
 export function parseNewSet(
     trackingType: TrackingType,
     raw: unknown,
-): NewSetResult {
+): { ok: true; set: SetValues } | Rejected {
     const input = (raw ?? {}) as Record<string, unknown>;
     const measures = readMeasures(trackingType, input);
     const error = shapeError(trackingType, measures);
@@ -155,7 +159,7 @@ export function parseNewSet(
 export function parseNewSets(
     trackingType: TrackingType,
     rawSets: unknown,
-): { ok: true; sets: SetValues[] } | { ok: false; error: string } {
+): { ok: true; sets: SetValues[] } | Rejected {
     if (trackingType === "cardio") {
         return {
             ok: false,
@@ -184,11 +188,12 @@ export function parseNewSets(
 /** A stored set, as far as its shape goes. */
 export type ExistingSet = SetValues & { trackingType: TrackingType };
 
-const MEASURE_NOUN: Record<Measure, string> = {
-    weightKg: "Weight does",
-    reps: "Reps do",
-    durationSec: "Duration does",
-    distanceKm: "Distance does",
+/** Why a patch may not set a measure its tracking type doesn't record. */
+const NOT_RECORDED: Record<Measure, string> = {
+    weightKg: "Weight does not apply",
+    reps: "Reps do not apply",
+    durationSec: "Duration does not apply",
+    distanceKm: "Distance does not apply",
 };
 
 function toPatchNumber(value: unknown): number | null {
@@ -209,25 +214,22 @@ function toPatchNumber(value: unknown): number | null {
 export function applySetPatch(
     existing: ExistingSet,
     rawPatch: Record<string, unknown>,
-): { ok: true; patch: Partial<SetValues> } | { ok: false; error: string } {
+): { ok: true; patch: Partial<SetValues> } | Rejected {
     const { trackingType } = existing;
-    const recorded = new Set<Measure>(MEASURES[trackingType]);
+    const recorded = new Set<Measure>(measuresOf(trackingType));
     const patch: Partial<SetValues> = {};
 
-    for (const field of Object.keys(MEASURE_NOUN) as Measure[]) {
+    for (const field of Object.keys(NOT_RECORDED) as Measure[]) {
         if (rawPatch[field] === undefined) continue;
-        let value = toPatchNumber(rawPatch[field]);
+        const value = toPatchNumber(rawPatch[field]);
         if (!recorded.has(field)) {
             if (value === null) continue;
             return {
                 ok: false,
-                error: `${MEASURE_NOUN[field]} not apply to a ${trackingType} set`,
+                error: `${NOT_RECORDED[field]} to a ${trackingType} set`,
             };
         }
-        if (trackingType === "cardio" && field === "durationSec" && value !== null) {
-            value = Math.round(value);
-        }
-        patch[field] = value;
+        patch[field] = normalizeMeasure(trackingType, field, value);
     }
 
     const error = shapeError(trackingType, { ...existing, ...patch });
