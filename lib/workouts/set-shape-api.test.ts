@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resetDbCache } from "@/lib/db/client";
+import { getDb, resetDbCache } from "@/lib/db/client";
+import { updateWorkoutSet } from "@/lib/db/repository";
 import {
     createSessionToken,
     hashPasscode,
@@ -142,6 +143,15 @@ describe("PATCH /api/workouts/[id] keeps the set shape", () => {
         expect(res.status).toBe(200);
         const { set } = (await res.json()) as { set: { durationSec: number } };
         expect(set.durationSec).toBe(1623);
+    });
+
+    it("saves a notes edit on an imported run that has no duration", async () => {
+        const id = await logRun();
+        // Simulate a Notion-imported run that arrived without a duration.
+        await updateWorkoutSet(await getDb(), id, { durationSec: null });
+
+        const res = await patchSet(id, { notes: "From Notion" });
+        expect(res.status).toBe(200);
     });
 
     it("still applies a valid edit", async () => {

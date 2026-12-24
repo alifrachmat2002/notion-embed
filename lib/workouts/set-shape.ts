@@ -214,7 +214,8 @@ function toPatchNumber(value: unknown): number | null {
 /**
  * Checks an edit against the set it would produce, not field by field: the
  * patch is merged over the stored set and the result must still have the
- * shape its tracking type requires. A patch may not introduce a measure the
+ * shape its tracking type requires, except for a measure the stored set was
+ * already missing and the edit leaves as it was. A patch may not introduce a measure the
  * tracking type doesn't record. Measures already stored outside the shape
  * (from the Notion import) are left as they are. A run may drop its run type
  * and become an unspecified run; a new run may not start as one.
@@ -242,8 +243,18 @@ export function applySetPatch(
         patch[field] = normalizeMeasure(trackingType, field, value);
     }
 
-    const error = shapeError(trackingType, { ...existing, ...patch });
-    if (error) return { ok: false, error };
+    // A measure the stored set was already missing (or holding badly, from
+    // the Notion import) is only checked once the edit changes it, so old
+    // incomplete sets stay editable. Every measure that was whole must stay
+    // whole, and every measure the edit changes must be valid.
+    const merged = { ...existing, ...patch };
+    const broken = RULES[trackingType].find(
+        (rule) =>
+            !rule.valid(merged[rule.field]) &&
+            (rule.valid(existing[rule.field]) ||
+                merged[rule.field] !== existing[rule.field]),
+    );
+    if (broken) return { ok: false, error: broken.error };
 
     const workoutType = rawPatch.workoutType;
     if (workoutType !== undefined) {

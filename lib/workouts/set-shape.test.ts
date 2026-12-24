@@ -244,6 +244,48 @@ describe("applySetPatch accepts a patch that leaves a whole set", () => {
     });
 });
 
+describe("applySetPatch on a set that was already incomplete", () => {
+    const runWithoutDuration: ExistingSet = { ...run, durationSec: null };
+    const weightedWithoutReps: ExistingSet = { ...weightedSet, reps: null };
+
+    it("saves an edit that leaves the missing measure untouched", () => {
+        expect(
+            applySetPatch(runWithoutDuration, { notes: "Felt good" }),
+        ).toEqual({ ok: true, patch: { notes: "Felt good" } });
+    });
+
+    it("saves an edit that resends the missing measure still empty, as the edit sheet does", () => {
+        expect(
+            applySetPatch(weightedWithoutReps, {
+                weightKg: 70,
+                reps: null,
+                notes: "",
+            }),
+        ).toEqual({
+            ok: true,
+            patch: { weightKg: 70, reps: null, notes: null },
+        });
+    });
+
+    it("still checks a measure the edit fills in", () => {
+        expect(applySetPatch(runWithoutDuration, { durationSec: -5 })).toEqual(
+            {
+                ok: false,
+                error: "Duration must be greater than 0",
+            },
+        );
+    });
+
+    it("still refuses an edit that breaks a measure that was whole", () => {
+        expect(
+            applySetPatch(runWithoutDuration, { distanceKm: null }),
+        ).toEqual({
+            ok: false,
+            error: "Distance (km) must be greater than 0",
+        });
+    });
+});
+
 describe("applySetPatch rejects a patch that breaks the set shape", () => {
     it.each([
         [
