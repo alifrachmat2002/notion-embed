@@ -29,7 +29,7 @@ function toNotes(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-type Measure = "weightKg" | "reps" | "durationSec" | "distanceKm";
+export type Measure = "weightKg" | "reps" | "durationSec" | "distanceKm";
 
 const REPS_ERROR = "Reps must be a positive whole number";
 const isWholeReps = (n: number | null) =>
@@ -42,6 +42,11 @@ const MEASURES: Record<TrackingType, readonly Measure[]> = {
     timed: ["durationSec"],
     cardio: ["distanceKm", "durationSec"],
 };
+
+/** The measures a set of this tracking type records, in display order. */
+export function measuresOf(trackingType: TrackingType): readonly Measure[] {
+    return MEASURES[trackingType];
+}
 
 function readMeasures(
     trackingType: TrackingType,
