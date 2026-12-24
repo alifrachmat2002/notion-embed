@@ -1,22 +1,5 @@
+import { RUN_TYPES, type RunType } from "@/lib/workouts/domain";
 import { PacePoint } from "./types";
-
-/**
- * The run types the log can tag, in the order a reader compares them: easy,
- * then the two hard sessions, then the long one. Deliberately not alphabetical
- * and not ordered by what the period contains — see `toPaceSeries`.
- *
- * These are the four cardio values of Notion's `Workout Type` select. The other
- * three ("Upper Body", "Lower Body", "Full Body") tag strength work; a run
- * carrying one is a mis-entry, which `runTypeLabel` handles.
- */
-export const RUN_TYPES = [
-    "Easy Run",
-    "Tempo Run",
-    "Interval",
-    "Long Run",
-] as const;
-
-export type RunType = (typeof RUN_TYPES)[number];
 
 /** Where untagged runs, and runs tagged with something else, end up. */
 export const UNSPECIFIED_RUN = "Unspecified" as const;

@@ -1,5 +1,5 @@
 import { normalizeDateKey } from "@/lib/date";
-import { RUN_TYPES, type RunType, type TrackingType } from "@/lib/db/schema";
+import { RUN_TYPES, type RunType, type TrackingType } from "@/lib/workouts/domain";
 
 const RUN_TYPE_SET = new Set<string>(RUN_TYPES);
 

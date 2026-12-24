@@ -23,7 +23,7 @@ import {
     type MuscleGroup,
     type RunType,
     type TrackingType,
-} from "@/lib/db/schema";
+} from "@/lib/workouts/domain";
 import {
     durationPartsToSeconds,
     EMPTY_DURATION_PARTS,

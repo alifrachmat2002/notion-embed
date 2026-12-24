@@ -7,7 +7,7 @@ import {
     getWorkoutSetById,
     updateWorkoutSet,
 } from "@/lib/db/repository";
-import { RUN_TYPES } from "@/lib/db/schema";
+import { RUN_TYPES } from "@/lib/workouts/domain";
 
 const RUN_TYPE_SET = new Set<string>(RUN_TYPES);
 

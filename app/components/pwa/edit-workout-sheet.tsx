@@ -10,7 +10,7 @@ import {
     secondsToDurationParts,
     type DurationParts,
 } from "@/lib/cardio/duration";
-import { RUN_TYPES, type RunType } from "@/lib/db/schema";
+import { RUN_TYPES, type RunType } from "@/lib/workouts/domain";
 import { useAuth } from "./auth-provider";
 import { DurationHmsInput } from "./duration-hms-input";
 

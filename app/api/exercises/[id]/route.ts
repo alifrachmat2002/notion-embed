@@ -2,15 +2,7 @@ import { NextResponse } from "next/server";
 import { requireWriteAuth } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db/client";
 import { updateExercise } from "@/lib/db/repository";
-import {
-    MUSCLE_GROUPS,
-    TRACKING_TYPES,
-    type MuscleGroup,
-    type TrackingType,
-} from "@/lib/db/schema";
-
-const MUSCLE_SET = new Set<string>(MUSCLE_GROUPS);
-const TRACKING_SET = new Set<string>(TRACKING_TYPES);
+import { isMuscleGroup, isTrackingType } from "@/lib/workouts/domain";
 
 export async function PATCH(
     request: Request,
@@ -58,11 +50,8 @@ export async function PATCH(
     if (body.muscleGroup !== undefined) {
         if (body.muscleGroup === null || body.muscleGroup === "") {
             patch.muscleGroup = null;
-        } else if (
-            typeof body.muscleGroup === "string" &&
-            MUSCLE_SET.has(body.muscleGroup)
-        ) {
-            patch.muscleGroup = body.muscleGroup as MuscleGroup;
+        } else if (isMuscleGroup(body.muscleGroup)) {
+            patch.muscleGroup = body.muscleGroup;
         } else {
             return NextResponse.json(
                 { error: "Invalid muscleGroup" },
@@ -72,11 +61,8 @@ export async function PATCH(
     }
 
     if (body.trackingType !== undefined) {
-        if (
-            typeof body.trackingType === "string" &&
-            TRACKING_SET.has(body.trackingType)
-        ) {
-            patch.trackingType = body.trackingType as TrackingType;
+        if (isTrackingType(body.trackingType)) {
+            patch.trackingType = body.trackingType;
         } else {
             return NextResponse.json(
                 { error: "Invalid trackingType" },

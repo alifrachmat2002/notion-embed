@@ -6,11 +6,10 @@ import {
     workoutMenus,
     workoutSets,
     type ExerciseRow,
-    type MuscleGroup,
-    type TrackingType,
     type WorkoutMenuRow,
     type WorkoutSetRow,
 } from "./schema";
+import type { MuscleGroup, TrackingType } from "@/lib/workouts/domain";
 import { normalizeDateKey } from "@/lib/date";
 export { toWorkoutEntry } from "@/lib/workouts/to-workout-entry";
 

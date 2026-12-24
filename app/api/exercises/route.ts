@@ -3,14 +3,10 @@ import { requireWriteAuth } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db/client";
 import { createExercise, listExercises } from "@/lib/db/repository";
 import {
-    MUSCLE_GROUPS,
-    TRACKING_TYPES,
+    isMuscleGroup,
+    isTrackingType,
     type MuscleGroup,
-    type TrackingType,
-} from "@/lib/db/schema";
-
-const MUSCLE_SET = new Set<string>(MUSCLE_GROUPS);
-const TRACKING_SET = new Set<string>(TRACKING_TYPES);
+} from "@/lib/workouts/domain";
 
 export async function GET() {
     const db = await getDb();
@@ -44,11 +40,9 @@ export async function POST(request: Request) {
         );
     }
 
-    const trackingType =
-        typeof body.trackingType === "string" &&
-        TRACKING_SET.has(body.trackingType)
-            ? (body.trackingType as TrackingType)
-            : null;
+    const trackingType = isTrackingType(body.trackingType)
+        ? body.trackingType
+        : null;
     if (!trackingType) {
         return NextResponse.json(
             { error: "Valid trackingType is required" },
@@ -58,16 +52,13 @@ export async function POST(request: Request) {
 
     let muscleGroup: MuscleGroup | null = null;
     if (body.muscleGroup !== undefined && body.muscleGroup !== null && body.muscleGroup !== "") {
-        if (
-            typeof body.muscleGroup !== "string" ||
-            !MUSCLE_SET.has(body.muscleGroup)
-        ) {
+        if (!isMuscleGroup(body.muscleGroup)) {
             return NextResponse.json(
                 { error: "Invalid muscleGroup" },
                 { status: 400 },
             );
         }
-        muscleGroup = body.muscleGroup as MuscleGroup;
+        muscleGroup = body.muscleGroup;
     }
 
     try {
