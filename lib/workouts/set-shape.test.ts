@@ -74,6 +74,42 @@ describe("parseNewSet", () => {
                 notes: null,
             },
         },
+        {
+            trackingType: "weighted" as const,
+            raw: { weightKg: 60, durationSec: "40" },
+            set: {
+                weightKg: 60,
+                reps: null,
+                durationSec: 40,
+                distanceKm: null,
+                workoutType: null,
+                notes: null,
+            },
+        },
+        {
+            trackingType: "weighted" as const,
+            raw: { weightKg: 60, reps: 8, durationSec: 42.5 },
+            set: {
+                weightKg: 60,
+                reps: 8,
+                durationSec: 42.5,
+                distanceKm: null,
+                workoutType: null,
+                notes: null,
+            },
+        },
+        {
+            trackingType: "bodyweight" as const,
+            raw: { durationSec: 30 },
+            set: {
+                weightKg: null,
+                reps: null,
+                durationSec: 30,
+                distanceKm: null,
+                workoutType: null,
+                notes: null,
+            },
+        },
     ])("accepts a complete $trackingType set", ({ trackingType, raw, set }) => {
         expect(parseNewSet(trackingType, raw)).toEqual({ ok: true, set });
     });
@@ -87,16 +123,22 @@ describe("parseNewSet rejects an incomplete set", () => {
             { weightKg: -5, reps: 8 },
             "Weight (kg) must be 0 or greater",
         ],
-        ["weighted", { weightKg: 60 }, "Reps must be a positive whole number"],
+        ["weighted", { weightKg: 60 }, "Enter reps, time under tension (seconds), or both"],
         [
             "weighted",
             { weightKg: 60, reps: 7.5 },
             "Reps must be a positive whole number",
         ],
+        ["bodyweight", { weightKg: 10 }, "Enter reps, time under tension (seconds), or both"],
+        [
+            "weighted",
+            { weightKg: 60, durationSec: 0 },
+            "Time under tension (seconds) must be greater than 0",
+        ],
         [
             "bodyweight",
-            { weightKg: 10 },
-            "Reps must be a positive whole number",
+            { reps: 10, durationSec: -3 },
+            "Time under tension (seconds) must be greater than 0",
         ],
         ["bodyweight", { reps: 0 }, "Reps must be a positive whole number"],
         [
@@ -152,7 +194,7 @@ describe("parseNewSets", () => {
         [
             "weighted",
             [{ weightKg: 60, reps: 5 }, { weightKg: 60 }],
-            "Set 2: Reps must be a positive whole number",
+            "Set 2: Enter reps, time under tension (seconds), or both",
         ],
         [
             "cardio",
@@ -211,6 +253,18 @@ describe("applySetPatch accepts a patch that leaves a whole set", () => {
         ],
         ["bodyweight", bodyweightSet, { reps: 15 }, { reps: 15 }],
         ["bodyweight", bodyweightSet, { weightKg: null }, {}],
+        [
+            "weighted, reps swapped for time under tension",
+            weightedSet,
+            { reps: null, durationSec: 40 },
+            { reps: null, durationSec: 40 },
+        ],
+        [
+            "bodyweight, time under tension added",
+            bodyweightSet,
+            { durationSec: "35" },
+            { durationSec: 35 },
+        ],
         ["timed", timedSet, { durationSec: 75.5 }, { durationSec: 75.5 }],
         ["cardio", run, { durationSec: 1622.7 }, { durationSec: 1623 }],
         [
@@ -267,6 +321,12 @@ describe("applySetPatch on a set that was already incomplete", () => {
         });
     });
 
+    it("lets an old set with neither reps nor time under tension be edited", () => {
+        expect(
+            applySetPatch(weightedWithoutReps, { weightKg: 65 }),
+        ).toEqual({ ok: true, patch: { weightKg: 65 } });
+    });
+
     it("still checks a measure the edit fills in", () => {
         expect(applySetPatch(runWithoutDuration, { durationSec: -5 })).toEqual(
             {
@@ -288,11 +348,18 @@ describe("applySetPatch on a set that was already incomplete", () => {
 
 describe("applySetPatch rejects a patch that breaks the set shape", () => {
     it.each([
+        ["weighted", weightedSet, { reps: null }, "Enter reps, time under tension (seconds), or both"],
         [
-            "weighted",
-            weightedSet,
-            { reps: null },
-            "Reps must be a positive whole number",
+            "weighted, by time under tension",
+            { ...weightedSet, reps: null, durationSec: 40 },
+            { durationSec: null },
+            "Enter reps, time under tension (seconds), or both",
+        ],
+        [
+            "bodyweight",
+            bodyweightSet,
+            { durationSec: 0 },
+            "Time under tension (seconds) must be greater than 0",
         ],
         [
             "weighted",
@@ -347,8 +414,8 @@ describe("applySetPatch rejects a patch that breaks the set shape", () => {
         [
             "bodyweight",
             bodyweightSet,
-            { durationSec: 30 },
-            "Duration does not apply to a bodyweight set",
+            { distanceKm: 2 },
+            "Distance does not apply to a bodyweight set",
         ],
         ["weighted", weightedSet, { workoutType: 3 }, "Invalid workoutType"],
     ] as const)("%s %j → %s", (_label, existing, rawPatch, error) => {
@@ -371,7 +438,27 @@ describe("summarizeSet", () => {
             { ...weightedSet, weightKg: null, reps: null },
             "Set",
         ],
+        [
+            "weighted, reps and time under tension",
+            { ...weightedSet, durationSec: 40 },
+            "60 kg × 8 · 40s TUT",
+        ],
+        [
+            "weighted, time under tension only",
+            { ...weightedSet, reps: null, durationSec: 75 },
+            "60 kg · 1m 15s TUT",
+        ],
         ["bodyweight", bodyweightSet, "12 reps"],
+        [
+            "bodyweight, reps and time under tension",
+            { ...bodyweightSet, durationSec: 30 },
+            "12 reps · 30s TUT",
+        ],
+        [
+            "bodyweight, time under tension only",
+            { ...bodyweightSet, reps: null, durationSec: 30 },
+            "30s TUT",
+        ],
         ["bodyweight, empty", { ...bodyweightSet, reps: null }, "Bodyweight"],
         ["timed, seconds", { ...timedSet, durationSec: 45 }, "45s hold"],
         ["timed, minutes", { ...timedSet, durationSec: 125 }, "2m 5s hold"],
