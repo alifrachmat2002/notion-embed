@@ -50,7 +50,7 @@ export default function AnalyticsDashboard({
                     Strength
                 </h1>
                 <p className="mt-1 text-sm text-muted">
-                    Progressive overload, volume, and timed-hold duration.
+                    Progressive overload, volume, time under tension, and timed-hold duration.
                 </p>
             </header>
 
@@ -127,6 +127,23 @@ export default function AnalyticsDashboard({
                     >
                         <VolumeChart data={view.volumeSeries} kind={view.kind} />
                     </Panel>
+
+                    {view.tracksTut ? (
+                        <Panel
+                            title="Time Under Tension"
+                            hint="Longest set (solid) and total time under tension (dashed) per session, from sets logged in seconds."
+                            empty={
+                                view.durationSeries.length === 0
+                                    ? "No sets with time under tension in this period."
+                                    : null
+                            }
+                        >
+                            <DurationChart
+                                data={view.durationSeries}
+                                measure="tut"
+                            />
+                        </Panel>
+                    ) : null}
                 </>
             )}
 
@@ -161,6 +178,8 @@ function explain(
             return "Every set of this exercise is logged as a timed hold, where the reps field records seconds. There is nothing to plot as weight × reps.";
         case "no-reps":
             return "No rep counts are recorded for these sets.";
+        case "tut-only":
+            return "These sets are logged by time under tension, not reps, so there is no weight × reps to plot. See Time Under Tension below.";
         case "none-in-period":
             return bodyweight
                 ? "No sets in this period."

@@ -36,7 +36,7 @@ Which measures a logged set must carry, and which it may not, given its exercise
 _Avoid_: "set type" for the tracking type; "valid set" without saying for which tracking type.
 
 **Time under tension / TUT**:
-How long a `weighted` or `bodyweight` set lasted, in seconds, stored in the set's `duration_sec`. A strength set may be counted in reps, in time under tension, or in both (8 reps in 40s); it needs at least one. Kg × reps figures (volume, top weight per rep count, estimated 1RM) read only sets with reps; time under tension has its own panel on `/strength`.
+How long a `weighted` or `bodyweight` set lasted, in seconds, stored in the set's `duration_sec`. A strength set may be counted in reps, in time under tension, or in both (8 reps in 40s); it needs at least one. The weight × reps figures on `/strength` (weight, reps and volume progression) read only sets with reps; time under tension has its own panel there, shown once an exercise has a set logged in seconds.
 _Avoid_: "hold" for it (a hold is a `timed` exercise's set); "duration" alone, which is a run's.
 
 **Run type**:

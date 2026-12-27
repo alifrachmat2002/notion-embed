@@ -20,7 +20,20 @@ import {
     tooltipStyle,
 } from "../dashboard-chrome/chart-theme";
 
-export function DurationChart({ data }: { data: DurationPoint[] }) {
+/** What the seconds are: a timed exercise's holds, or time under tension. */
+const LABELS = {
+    hold: { max: "Max hold", total: "Total hold time" },
+    tut: { max: "Longest set", total: "Total time under tension" },
+};
+
+export function DurationChart({
+    data,
+    measure = "hold",
+}: {
+    data: DurationPoint[];
+    measure?: keyof typeof LABELS;
+}) {
+    const labels = LABELS[measure];
     return (
         <ResponsiveContainer width="100%" height={240}>
             <LineChart
@@ -56,7 +69,7 @@ export function DurationChart({ data }: { data: DurationPoint[] }) {
                 <Line
                     type="monotone"
                     dataKey="maxDurationSec"
-                    name="Max hold"
+                    name={labels.max}
                     stroke={MAX_WEIGHT}
                     strokeWidth={2}
                     dot={{ r: 3 }}
@@ -64,7 +77,7 @@ export function DurationChart({ data }: { data: DurationPoint[] }) {
                 <Line
                     type="monotone"
                     dataKey="totalDurationSec"
-                    name="Total hold time"
+                    name={labels.total}
                     stroke={STRENGTH_INDEX}
                     strokeWidth={2}
                     strokeDasharray="4 3"
