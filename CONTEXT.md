@@ -23,6 +23,10 @@ The furniture the dashboards share, as opposed to the figures they show: the pan
 **Tracking type / `TrackingType`**:
 How an exercise in the `exercises` catalog records effort: `weighted` (kg + reps), `bodyweight` (reps), `timed` (hold duration in seconds), or `cardio` (distance km + duration sec + Run type).
 
+**Set shape**:
+Which measures a logged set must carry, and which it may not, given its exercise's tracking type: a `weighted` set has kg (0 or more) and reps (a positive whole number); a `bodyweight` set has reps; a `timed` set has a hold duration in seconds (more than 0); a `cardio` set has distance km and a duration in whole seconds (both more than 0) and a run type. Any other measure is empty. An edit is checked against the whole set it produces, not field by field, and may not add a measure the tracking type doesn't record. A set that was already incomplete (as some Notion imports are) stays editable: its missing measure is only checked once an edit changes it. A new run must name its run type; an edited run may drop it and become an unspecified run. Because logged sets keep the shape they were recorded in, an exercise's tracking type is fixed once it has sets. The rule lives in `lib/workouts/set-shape.ts`.
+_Avoid_: "set type" for the tracking type; "valid set" without saying for which tracking type.
+
 **Run type**:
 What a run was *for*, as tagged on the record: `Easy Run`, `Tempo Run`, `Interval`, or `Long Run`. The pace chart draws one series per run type, because pace alone cannot separate a good easy run from a poor tempo one at the same minutes per kilometre.
 _Avoid_: "workout type" for the cardio subset; "run kind"; "session type".

@@ -8,7 +8,7 @@ import {
     TRACKING_TYPES,
     type MuscleGroup,
     type TrackingType,
-} from "@/lib/db/schema";
+} from "@/lib/workouts/domain";
 import { useAuth } from "./auth-provider";
 
 export function ExerciseManagerSheet({

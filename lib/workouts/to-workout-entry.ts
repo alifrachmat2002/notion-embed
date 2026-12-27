@@ -1,4 +1,4 @@
-import type { MuscleGroup, TrackingType } from "@/lib/db/schema";
+import type { MuscleGroup, TrackingType } from "@/lib/workouts/domain";
 import type { WorkoutEntry } from "@/types/workout";
 
 export type WorkoutSetProjectionInput = {

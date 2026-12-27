@@ -1,13 +1,12 @@
 import { eq } from "drizzle-orm";
 import type { AppDb } from "@/lib/db/client";
+import { exercises, workoutSets } from "@/lib/db/schema";
 import {
-    exercises,
-    RUN_TYPES,
-    workoutSets,
+    isRunType,
     type MuscleGroup,
     type RunType,
     type TrackingType,
-} from "@/lib/db/schema";
+} from "@/lib/workouts/domain";
 import { normalizeDateKey } from "@/lib/date";
 import { isCardioRecord } from "@/lib/is-cardio";
 import type { WorkoutEntry } from "@/types/workout";
@@ -81,8 +80,6 @@ const NOTION_MUSCLE_MAP: Record<string, MuscleGroup> = {
     leg: "legs",
 };
 
-const RUN_TYPE_SET = new Set<string>(RUN_TYPES);
-
 export function mapNotionMuscle(raw: string | null): MuscleGroup | null {
     if (!raw) return null;
     const key = raw.trim().toLowerCase();
@@ -113,7 +110,7 @@ function extractHoldDurationSec(record: WorkoutEntry): number | null {
 function normalizeRunType(raw: string | null): RunType | null {
     if (!raw) return null;
     const trimmed = raw.trim();
-    return RUN_TYPE_SET.has(trimmed) ? (trimmed as RunType) : null;
+    return isRunType(trimmed) ? trimmed : null;
 }
 
 /**

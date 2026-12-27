@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PacePoint } from "./types";
-import {
-    RUN_TYPES,
-    UNSPECIFIED_RUN,
-    runTypeLabel,
-    toPaceSeries,
-} from "./pace-series";
+import { RUN_TYPES } from "@/lib/workouts/domain";
+import { UNSPECIFIED_RUN, runTypeLabel, toPaceSeries } from "./pace-series";
 
 function point(overrides: Partial<PacePoint> = {}): PacePoint {
     return {

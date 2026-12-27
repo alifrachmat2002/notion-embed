@@ -10,7 +10,12 @@ import {
     secondsToDurationParts,
     type DurationParts,
 } from "@/lib/cardio/duration";
-import { RUN_TYPES, type RunType } from "@/lib/db/schema";
+import { RUN_TYPES, type RunType } from "@/lib/workouts/domain";
+import {
+    applySetPatch,
+    measuresOf,
+    type Measure,
+} from "@/lib/workouts/set-shape";
 import { useAuth } from "./auth-provider";
 import { DurationHmsInput } from "./duration-hms-input";
 
@@ -61,20 +66,19 @@ export function EditWorkoutSheet({
         setSaving(true);
         setError(null);
 
-        const body: Record<string, unknown> = {
-            date,
-            notes,
+        const drafts: Record<Measure, string> = {
+            weightKg,
+            reps,
+            durationSec,
+            distanceKm,
         };
+        const body: Record<string, unknown> = { date, notes };
+        for (const field of measuresOf(set.trackingType)) {
+            body[field] = drafts[field] === "" ? null : Number(drafts[field]);
+        }
 
-        if (set.trackingType === "weighted") {
-            body.weightKg = weightKg === "" ? null : Number(weightKg);
-            body.reps = reps === "" ? null : Number(reps);
-        } else if (set.trackingType === "bodyweight") {
-            body.reps = reps === "" ? null : Number(reps);
-        } else if (set.trackingType === "timed") {
-            body.durationSec = durationSec === "" ? null : Number(durationSec);
-        } else if (set.trackingType === "cardio") {
-            body.distanceKm = distanceKm === "" ? null : Number(distanceKm);
+        // A run's duration comes from the h:m:s input, not the hold box.
+        if (set.trackingType === "cardio") {
             if (isDurationPartsEmpty(cardioDuration)) {
                 body.durationSec = null;
             } else {
@@ -89,6 +93,14 @@ export function EditWorkoutSheet({
                 body.durationSec = parsedSec;
             }
             body.workoutType = workoutType || null;
+        }
+
+        // Same check the server runs, so a broken set is caught before saving.
+        const shaped = applySetPatch(set, body);
+        if (!shaped.ok) {
+            setError(shaped.error);
+            setSaving(false);
+            return;
         }
 
         try {
