@@ -101,6 +101,20 @@ export async function getExerciseById(
     return row ?? null;
 }
 
+/** The given exercises, in one query, keyed by id. Missing ids are absent. */
+export async function getExercisesByIds(
+    db: AppDb,
+    ids: number[],
+): Promise<Map<number, ExerciseRow>> {
+    const unique = Array.from(new Set(ids));
+    if (unique.length === 0) return new Map();
+    const rows = await db
+        .select()
+        .from(exercises)
+        .where(inArray(exercises.id, unique));
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
 export async function getExerciseByName(
     db: AppDb,
     name: string,
@@ -317,6 +331,35 @@ export async function listWorkoutSets(
         return orderedQuery.limit(options.limit);
     }
     return orderedQuery;
+}
+
+/** The given sets joined to their exercises, in id order, in one query. */
+export async function listWorkoutSetsByIds(
+    db: AppDb,
+    ids: number[],
+): Promise<WorkoutSetWithExercise[]> {
+    if (ids.length === 0) return [];
+    return db
+        .select({
+            id: workoutSets.id,
+            date: workoutSets.date,
+            exerciseId: workoutSets.exerciseId,
+            workoutType: workoutSets.workoutType,
+            weightKg: workoutSets.weightKg,
+            reps: workoutSets.reps,
+            durationSec: workoutSets.durationSec,
+            distanceKm: workoutSets.distanceKm,
+            notes: workoutSets.notes,
+            externalId: workoutSets.externalId,
+            createdAt: workoutSets.createdAt,
+            exerciseName: exercises.name,
+            muscleGroup: exercises.muscleGroup,
+            trackingType: exercises.trackingType,
+        })
+        .from(workoutSets)
+        .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
+        .where(inArray(workoutSets.id, ids))
+        .orderBy(asc(workoutSets.id));
 }
 
 export async function getRecentWorkouts(
