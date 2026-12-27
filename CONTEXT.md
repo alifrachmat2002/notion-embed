@@ -17,6 +17,10 @@ A named, ordered list of strength exercises (e.g. *Push Day*, *Shoulder Day*, *L
 Writing what was trained on one date: strength sets for one or more exercises (Strength mode logs one, a Menu logs each exercise it includes), or a single run. The server accepts it as one command, `LogWorkoutCommand`, and logs it whole or not at all: if any set is wrong, or any exercise is missing, nothing is written. A run with no exercise goes to *Running*, which is created on first use. The workout log, Menus and the exercise catalog are saved through `lib/workouts/workout-log.ts`, `menus.ts` and `exercises.ts`; the API routes only check access, read the request and turn the result into a status.
 _Avoid_: "session" for one log (a last session is every set of one exercise on its most recent date).
 
+**Quick-Log draft**:
+What is being written on `/log` before it is saved: the chosen mode (Menu, Exercise or Cardio), the date, and that mode's sets or run as typed. Adding a set copies the last one, and an exercise always keeps one set. Picking an exercise, or a Menu, pre-fills it from its last session. Saving turns the draft into a `LogWorkoutCommand` and posts it; after a save, an exercise log clears its notes and a run clears its distance, duration and notes. The draft and its rules live in `lib/workouts/quick-log-state.ts`; the screen only fetches and renders.
+_Avoid_: "form state" for the draft; "session" for one save.
+
 **Dashboard**:
 A full-page analytics view built from one shell: a title, a row of page-level controls, a row of stat cards, and titled panels below. `/strength` and `/cardio` are the two dashboards — `/` (`Overview`), `/log`, and `/embed/*` are not dashboards.
 _Avoid_: "dashboard" for `/` or `/embed/*`; "the analytics page" when both dashboards are meant.
