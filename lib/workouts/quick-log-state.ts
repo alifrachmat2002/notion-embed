@@ -5,7 +5,7 @@ import {
 } from "@/lib/cardio/duration";
 import { formatPace } from "@/lib/cardio/format-pace";
 import type { MuscleGroup, RunType, TrackingType } from "./domain";
-import type { Measure } from "./set-shape";
+import { parseNewSets, type Measure } from "./set-shape";
 import type { LogWorkoutCommand } from "./workout-log";
 
 /**
@@ -515,6 +515,39 @@ export function buildLogWorkoutCommand(
             })),
         },
     };
+}
+
+/**
+ * The first set on screen that breaks its Set shape, worded as the server
+ * would word it ("Squat — Set 2: …"), or null when every set is whole. The
+ * screen checks this before posting, so a set that only the app's own rule
+ * can judge (reps, time under tension, or both) is never left to the
+ * browser's per-field checks.
+ */
+export function draftSetError(
+    state: QuickLogState,
+    exercise: { name: string; trackingType: TrackingType } | null,
+): string | null {
+    const entries: { name: string; trackingType: TrackingType; sets: SetDraft[] }[] =
+        state.mode === "strength"
+            ? exercise
+                ? [{ ...exercise, sets: state.strength.sets }]
+                : []
+            : state.mode === "menu"
+              ? includedMenuExercises(state).map((d) => ({
+                    name: d.exerciseName,
+                    trackingType: d.trackingType,
+                    sets: d.sets,
+                }))
+              : [];
+    for (const entry of entries) {
+        const parsed = parseNewSets(
+            entry.trackingType,
+            entry.sets.map((s) => toSet(s, null)),
+        );
+        if (!parsed.ok) return `${entry.name} — ${parsed.error}`;
+    }
+    return null;
 }
 
 /** What the screen has selected outside the draft. */

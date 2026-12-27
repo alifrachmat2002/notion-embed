@@ -195,6 +195,40 @@ describe("logWorkout", () => {
         }
     });
 
+    it("logs strength sets by reps, by time under tension, or by both", async () => {
+        const { db, client, make } = await setup();
+        try {
+            const squat = await make("Squat", "weighted");
+            const plankPushUp = await make("Push-up", "bodyweight");
+            const result = await logWorkout(db, {
+                kind: "sets",
+                date: "2026-04-05",
+                entries: [
+                    {
+                        exerciseId: squat,
+                        sets: [
+                            { weightKg: 80, reps: 5, durationSec: null },
+                            { weightKg: 80, reps: null, durationSec: 40 },
+                            { weightKg: 80, reps: 6, durationSec: 45 },
+                        ],
+                    },
+                    { exerciseId: plankPushUp, sets: [{ durationSec: 30 }] },
+                ],
+            });
+            if (!result.ok) throw new Error(result.error);
+            expect(
+                result.sets.map(({ reps, durationSec }) => ({ reps, durationSec })),
+            ).toEqual([
+                { reps: 5, durationSec: null },
+                { reps: null, durationSec: 40 },
+                { reps: 6, durationSec: 45 },
+                { reps: null, durationSec: 30 },
+            ]);
+        } finally {
+            client.close();
+        }
+    });
+
     it("writes nothing when any entry is wrong, and names the exercise", async () => {
         const { db, client, make } = await setup();
         try {
@@ -327,7 +361,7 @@ describe("editSet and deleteSet", () => {
             expect(await editSet(db, id, { reps: null })).toEqual({
                 ok: false,
                 reason: "invalid",
-                error: "Reps must be a positive whole number",
+                error: "Enter reps, time under tension (seconds), or both",
             });
             expect(await editSet(db, id, { date: "nope" })).toEqual({
                 ok: false,

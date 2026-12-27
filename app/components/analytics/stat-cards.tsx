@@ -28,7 +28,8 @@ export function StatCards({ stats, kind, exclusions }: Props) {
         return <StatCardGrid cards={cards} />;
     }
 
-    const excluded = exclusions.holds + exclusions.missingReps;
+    const excluded =
+        exclusions.holds + exclusions.missingReps + exclusions.tutOnly;
 
     const cards = [
         { label: "Sessions", value: String(stats.sessions) },
@@ -57,10 +58,11 @@ export function StatCards({ stats, kind, exclusions }: Props) {
     );
 }
 
-function describe({ holds, missingReps }: Exclusions): string {
+function describe({ holds, missingReps, tutOnly }: Exclusions): string {
     const reasons = [
         holds > 0 && `${holds} timed ${holds === 1 ? "hold" : "holds"}`,
         missingReps > 0 && `${missingReps} with no reps recorded`,
+        tutOnly > 0 && `${tutOnly} logged by time under tension`,
     ].filter(Boolean);
 
     return reasons.length ? ` (${reasons.join(", ")})` : "";

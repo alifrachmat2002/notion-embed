@@ -75,11 +75,12 @@ export function buildAnalyticsView(
                     max(timedSets.map((s) => s.durationSec)) ?? 0,
                 totalDurationSec: sum(timedSets.map((s) => s.durationSec)),
             },
-            exclusions: { holds: 0, missingReps: 0 },
+            exclusions: { holds: 0, missingReps: 0, tutOnly: 0 },
             weightSeries: [],
             repSeries: [],
             volumeSeries: [],
             durationSeries: series,
+            tracksTut: false,
             calendar,
             calendarYear,
             unchartable: timedSets.length > 0 ? null : "none-in-period",
@@ -88,6 +89,13 @@ export function buildAnalyticsView(
 
     const usable = attended.filter(isUsable).map(toAnalyticsSet);
     const exclusions = countExclusions(attended);
+    const tutSets = attended
+        .map(toTutSet)
+        .filter((set): set is TimedSet => set !== null);
+    const tracksTut = strength.some(
+        (workout) =>
+            workout.exercise === selected && toTutSet(workout) !== null,
+    );
 
     return {
         exercises,
@@ -105,7 +113,8 @@ export function buildAnalyticsView(
         weightSeries: kind === "bodyweight" ? [] : weightSeries(usable),
         repSeries: repSeries(usable),
         volumeSeries: volumeSeries(usable, kind),
-        durationSeries: [],
+        durationSeries: durationSeries(tutSets),
+        tracksTut,
         calendar,
         calendarYear,
         unchartable: diagnose(usable.length, attended.length, exclusions),
@@ -120,7 +129,11 @@ function diagnose(
     if (usable > 0) return null;
     if (attended === 0) return "none-in-period";
 
-    return exclusions.holds >= exclusions.missingReps ? "all-holds" : "no-reps";
+    const { holds, missingReps, tutOnly } = exclusions;
+    if (tutOnly > 0 && tutOnly >= holds && tutOnly >= missingReps) {
+        return "tut-only";
+    }
+    return holds >= missingReps ? "all-holds" : "no-reps";
 }
 
 function isStrengthRecord(isCardio: (workout: WorkoutEntry) => boolean) {
@@ -168,6 +181,20 @@ function toTimedSet(workout: WorkoutEntry): TimedSet | null {
     };
 }
 
+/**
+ * A strength set's time under tension: the seconds a weighted or bodyweight
+ * set carries, alongside its reps or in place of them. Never a timed hold's
+ * duration, and never a legacy hold, whose seconds sit in reps.
+ */
+function toTutSet(workout: WorkoutEntry): TimedSet | null {
+    if (workout.trackingType === "timed" || isLegacyHold(workout)) return null;
+    const durationSec = workout.durationSec;
+    if (durationSec === undefined || durationSec === null || durationSec <= 0) {
+        return null;
+    }
+    return { date: normalizeDate(workout.date), durationSec };
+}
+
 function isUsable(workout: WorkoutEntry): boolean {
     return (
         Boolean(workout.exercise) &&
@@ -188,10 +215,15 @@ function toAnalyticsSet(workout: WorkoutEntry): AnalyticsSet {
 function countExclusions(attended: WorkoutEntry[]): Exclusions {
     const holds = attended.filter(isLegacyHold);
 
+    const withoutReps = attended.filter(
+        (w) => !isLegacyHold(w) && !hasReps(w),
+    );
+    const tutOnly = withoutReps.filter((w) => toTutSet(w) !== null).length;
+
     return {
         holds: holds.length,
-        missingReps: attended.filter((w) => !isLegacyHold(w) && !hasReps(w))
-            .length,
+        missingReps: withoutReps.length - tutOnly,
+        tutOnly,
     };
 }
 
@@ -213,7 +245,8 @@ function listExercises(strength: WorkoutEntry[]): ExerciseOption[] {
             const usableSets =
                 kind === "timed"
                     ? sets.filter((s) => extractDurationSec(s) !== null).length
-                    : sets.filter(isUsable).length;
+                    : sets.filter((s) => isUsable(s) || toTutSet(s) !== null)
+                          .length;
             return {
                 name,
                 kind,
@@ -337,11 +370,12 @@ function emptyView(
             maxDurationSec: 0,
             totalDurationSec: 0,
         },
-        exclusions: { missingReps: 0, holds: 0 },
+        exclusions: { missingReps: 0, holds: 0, tutOnly: 0 },
         weightSeries: [],
         repSeries: [],
         volumeSeries: [],
         durationSeries: [],
+        tracksTut: false,
         calendar: workoutsToCalendarData([], calendarYear),
         calendarYear,
         unchartable: "none-in-period",

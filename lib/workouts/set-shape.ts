@@ -30,33 +30,46 @@ function toNotes(value: unknown): string | null {
 export type Measure = "weightKg" | "reps" | "durationSec" | "distanceKm";
 
 const REPS_ERROR = "Reps must be a positive whole number";
+const TUT_ERROR = "Time under tension (seconds) must be greater than 0";
 const isWholeReps = (n: number | null) =>
     n !== null && Number.isInteger(n) && n > 0;
 
 const isPositive = (n: number | null) => n !== null && n > 0;
 
+/** An optional measure: empty, or meeting the rule. */
+const orEmpty =
+    (valid: (n: number | null) => boolean) => (n: number | null) =>
+        n === null || valid(n);
+
+type Rule = {
+    field: Measure;
+    valid: (n: number | null) => boolean;
+    error: string;
+};
+
 /**
  * The measures each tracking type records (every other measure stays null),
  * with the rule each value must meet and the message shown when it doesn't.
  * Order is display order, and sets which error wins.
+ *
+ * A strength set (weighted or bodyweight) may count its effort in reps, in
+ * time under tension, or in both, so each of the two is optional on its own;
+ * `EFFORT` asks for at least one of them.
  */
-const RULES: Record<
-    TrackingType,
-    readonly {
-        field: Measure;
-        valid: (n: number | null) => boolean;
-        error: string;
-    }[]
-> = {
+const RULES: Record<TrackingType, readonly Rule[]> = {
     weighted: [
         {
             field: "weightKg",
             valid: (n) => n !== null && n >= 0,
             error: "Weight (kg) must be 0 or greater",
         },
-        { field: "reps", valid: isWholeReps, error: REPS_ERROR },
+        { field: "reps", valid: orEmpty(isWholeReps), error: REPS_ERROR },
+        { field: "durationSec", valid: orEmpty(isPositive), error: TUT_ERROR },
     ],
-    bodyweight: [{ field: "reps", valid: isWholeReps, error: REPS_ERROR }],
+    bodyweight: [
+        { field: "reps", valid: orEmpty(isWholeReps), error: REPS_ERROR },
+        { field: "durationSec", valid: orEmpty(isPositive), error: TUT_ERROR },
+    ],
     timed: [
         {
             field: "durationSec",
@@ -77,6 +90,28 @@ const RULES: Record<
         },
     ],
 };
+
+/** Measures of which a set must carry at least one, per tracking type. */
+const EFFORT: Partial<
+    Record<TrackingType, { fields: readonly Measure[]; error: string }>
+> = {
+    weighted: {
+        fields: ["reps", "durationSec"],
+        error: "Enter reps, time under tension (seconds), or both",
+    },
+    bodyweight: {
+        fields: ["reps", "durationSec"],
+        error: "Enter reps, time under tension (seconds), or both",
+    },
+};
+
+function hasEffort(
+    trackingType: TrackingType,
+    measures: Pick<SetValues, Measure>,
+): boolean {
+    const effort = EFFORT[trackingType];
+    return !effort || effort.fields.some((field) => measures[field] !== null);
+}
 
 /** The measures a set of this tracking type records, in display order. */
 export function measuresOf(trackingType: TrackingType): readonly Measure[] {
@@ -130,7 +165,11 @@ function shapeError(
     const broken = RULES[trackingType].find(
         (rule) => !rule.valid(measures[rule.field]),
     );
-    return broken ? broken.error : null;
+    if (broken) return broken.error;
+    if (!hasEffort(trackingType, measures)) {
+        return EFFORT[trackingType]!.error;
+    }
+    return null;
 }
 
 /**
@@ -256,6 +295,13 @@ export function applySetPatch(
     );
     if (broken) return { ok: false, error: broken.error };
 
+    // Same leniency for a strength set's effort: one with neither reps nor
+    // time under tension stays editable until the edit fills one in, but a
+    // set that had one may not lose both.
+    if (!hasEffort(trackingType, merged) && hasEffort(trackingType, existing)) {
+        return { ok: false, error: EFFORT[trackingType]!.error };
+    }
+
     const workoutType = rawPatch.workoutType;
     if (workoutType !== undefined) {
         if (workoutType === null || workoutType === "") {
@@ -288,7 +334,7 @@ const formatKg = (kg: number) => `${Number(kg.toFixed(1))} kg`;
 
 /**
  * One line for a logged set, reading only the measures its tracking type
- * records ("60 kg × 8", "45s hold", "5.2 km · 25m"). Falls back to the
+ * records ("60 kg × 8", "60 kg × 8 · 40s TUT", "45s hold", "5.2 km · 25m"). Falls back to the
  * tracking type's name when the set is missing what it should carry.
  */
 export function summarizeSet(
@@ -310,13 +356,24 @@ export function summarizeSet(
                 ? `${formatDuration(set.durationSec)} hold`
                 : "Timed hold";
         case "bodyweight":
-            return set.reps !== null ? `${set.reps} reps` : "Bodyweight";
-        case "weighted":
+            return withTut(
+                set.reps !== null ? `${set.reps} reps` : null,
+                set.durationSec,
+            ) ?? "Bodyweight";
+        case "weighted": {
+            let base: string | null = null;
             if (set.weightKg !== null && set.reps !== null) {
-                return `${formatKg(set.weightKg)} × ${set.reps}`;
-            }
-            if (set.reps !== null) return `${set.reps} reps`;
-            if (set.weightKg !== null) return formatKg(set.weightKg);
-            return "Set";
+                base = `${formatKg(set.weightKg)} × ${set.reps}`;
+            } else if (set.reps !== null) base = `${set.reps} reps`;
+            else if (set.weightKg !== null) base = formatKg(set.weightKg);
+            return withTut(base, set.durationSec) ?? "Set";
+        }
     }
+}
+
+/** A strength set's time under tension after its kg and reps, if it has one. */
+function withTut(base: string | null, durationSec: number | null) {
+    if (durationSec === null) return base;
+    const tut = `${formatDuration(durationSec)} TUT`;
+    return base ? `${base} · ${tut}` : tut;
 }

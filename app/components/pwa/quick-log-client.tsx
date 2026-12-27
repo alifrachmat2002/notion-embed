@@ -25,6 +25,7 @@ import {
 } from "@/lib/workouts/domain";
 import {
     buildLogWorkoutCommand,
+    draftSetError,
     effectiveMenuId,
     filterStrengthExercises,
     initialQuickLogState,
@@ -40,10 +41,11 @@ import {
 import { useAuth } from "./auth-provider";
 import { DurationHmsInput } from "./duration-hms-input";
 import { RecentWorkoutsFeed } from "./recent-workouts-feed";
+import { SetMeasureInputs } from "./set-measure-inputs";
 
 const STRENGTH_TRACKING_OPTIONS: { value: Exclude<TrackingType, "cardio">; label: string }[] = [
-    { value: "weighted", label: "Weighted (kg + reps)" },
-    { value: "bodyweight", label: "Bodyweight (reps)" },
+    { value: "weighted", label: "Weighted (kg + reps or TUT)" },
+    { value: "bodyweight", label: "Bodyweight (reps or TUT)" },
     { value: "timed", label: "Timed Hold (sec)" },
 ];
 
@@ -325,6 +327,11 @@ export function QuickLogClient({
             setError(built.error);
             return;
         }
+        const shapeError = draftSetError(state, selectedExercise);
+        if (shapeError) {
+            setError(shapeError);
+            return;
+        }
 
         setSubmitting(true);
         try {
@@ -400,7 +407,11 @@ export function QuickLogClient({
                 {headerActions}
             </header>
 
+            {/* noValidate: whether a set is whole depends on its other fields
+                (reps, time under tension, or both), which per-field browser
+                checks can't see, so draftSetError judges it instead. */}
             <form
+                noValidate
                 onSubmit={handleFormSubmit}
                 className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
             >
@@ -624,123 +635,19 @@ export function QuickLogClient({
                                                                             1}
                                                                     </span>
 
-                                                                    {ex.trackingType ===
-                                                                    "weighted" ? (
-                                                                        <>
-                                                                            <div className="flex-1">
-                                                                                <input
-                                                                                    type="number"
-                                                                                    inputMode="decimal"
-                                                                                    step="0.5"
-                                                                                    min="0"
-                                                                                    aria-label={`${ex.exerciseName} set ${idx + 1} weight (kg)`}
-                                                                                    placeholder="Weight (kg)"
-                                                                                    value={
-                                                                                        row.weightKg
-                                                                                    }
-                                                                                    onChange={(
-                                                                                        e,
-                                                                                    ) =>
-                                                                                        handleUpdateMenuSet(
-                                                                                            ex.exerciseId,
-                                                                                            row.key,
-                                                                                            "weightKg",
-                                                                                            e
-                                                                                                .target
-                                                                                                .value,
-                                                                                        )
-                                                                                    }
-                                                                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                                                />
-                                                                            </div>
-                                                                            <div className="flex-1">
-                                                                                <input
-                                                                                    type="number"
-                                                                                    inputMode="numeric"
-                                                                                    step="1"
-                                                                                    min="1"
-                                                                                    aria-label={`${ex.exerciseName} set ${idx + 1} reps`}
-                                                                                    placeholder="Reps"
-                                                                                    value={
-                                                                                        row.reps
-                                                                                    }
-                                                                                    onChange={(
-                                                                                        e,
-                                                                                    ) =>
-                                                                                        handleUpdateMenuSet(
-                                                                                            ex.exerciseId,
-                                                                                            row.key,
-                                                                                            "reps",
-                                                                                            e
-                                                                                                .target
-                                                                                                .value,
-                                                                                        )
-                                                                                    }
-                                                                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                                                />
-                                                                            </div>
-                                                                        </>
-                                                                    ) : null}
-
-                                                                    {ex.trackingType ===
-                                                                    "bodyweight" ? (
-                                                                        <div className="flex-1">
-                                                                            <input
-                                                                                type="number"
-                                                                                inputMode="numeric"
-                                                                                step="1"
-                                                                                min="1"
-                                                                                aria-label={`${ex.exerciseName} set ${idx + 1} reps`}
-                                                                                placeholder="Reps"
-                                                                                value={
-                                                                                    row.reps
-                                                                                }
-                                                                                onChange={(
-                                                                                    e,
-                                                                                ) =>
-                                                                                    handleUpdateMenuSet(
-                                                                                        ex.exerciseId,
-                                                                                        row.key,
-                                                                                        "reps",
-                                                                                        e
-                                                                                            .target
-                                                                                            .value,
-                                                                                    )
-                                                                                }
-                                                                                className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                                            />
-                                                                        </div>
-                                                                    ) : null}
-
-                                                                    {ex.trackingType ===
-                                                                    "timed" ? (
-                                                                        <div className="flex-1">
-                                                                            <input
-                                                                                type="number"
-                                                                                inputMode="numeric"
-                                                                                step="1"
-                                                                                min="1"
-                                                                                aria-label={`${ex.exerciseName} set ${idx + 1} duration (seconds)`}
-                                                                                placeholder="Hold duration (sec)"
-                                                                                value={
-                                                                                    row.durationSec
-                                                                                }
-                                                                                onChange={(
-                                                                                    e,
-                                                                                ) =>
-                                                                                    handleUpdateMenuSet(
-                                                                                        ex.exerciseId,
-                                                                                        row.key,
-                                                                                        "durationSec",
-                                                                                        e
-                                                                                            .target
-                                                                                            .value,
-                                                                                    )
-                                                                                }
-                                                                                className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                                            />
-                                                                        </div>
-                                                                    ) : null}
+                                                                    <SetMeasureInputs
+                                                                        trackingType={ex.trackingType}
+                                                                        row={row}
+                                                                        labelPrefix={`${ex.exerciseName} set ${idx + 1}`}
+                                                                        onChange={(field, value) =>
+                                                                            handleUpdateMenuSet(
+                                                                                ex.exerciseId,
+                                                                                row.key,
+                                                                                field,
+                                                                                value,
+                                                                            )
+                                                                        }
+                                                                    />
 
                                                                     {ex.sets
                                                                         .length >
@@ -998,97 +905,14 @@ export function QuickLogClient({
                                                 #{idx + 1}
                                             </span>
 
-                                            {selectedExercise.trackingType ===
-                                            "weighted" ? (
-                                                <>
-                                                    <div className="flex-1">
-                                                        <input
-                                                            type="number"
-                                                            inputMode="decimal"
-                                                            step="0.5"
-                                                            min="0"
-                                                            aria-label={`Set ${idx + 1} weight (kg)`}
-                                                            placeholder="Weight (kg)"
-                                                            value={row.weightKg}
-                                                            onChange={(e) =>
-                                                                handleUpdateSet(
-                                                                    row.key,
-                                                                    "weightKg",
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                        />
-                                                    </div>
-                                                    <div className="flex-1">
-                                                        <input
-                                                            type="number"
-                                                            inputMode="numeric"
-                                                            step="1"
-                                                            min="1"
-                                                            aria-label={`Set ${idx + 1} reps`}
-                                                            placeholder="Reps"
-                                                            value={row.reps}
-                                                            onChange={(e) =>
-                                                                handleUpdateSet(
-                                                                    row.key,
-                                                                    "reps",
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                        />
-                                                    </div>
-                                                </>
-                                            ) : null}
-
-                                            {selectedExercise.trackingType ===
-                                            "bodyweight" ? (
-                                                <div className="flex-1">
-                                                    <input
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        step="1"
-                                                        min="1"
-                                                        aria-label={`Set ${idx + 1} reps`}
-                                                        placeholder="Reps"
-                                                        value={row.reps}
-                                                        onChange={(e) =>
-                                                            handleUpdateSet(
-                                                                row.key,
-                                                                "reps",
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                        className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                    />
-                                                </div>
-                                            ) : null}
-
-                                            {selectedExercise.trackingType ===
-                                            "timed" ? (
-                                                <div className="flex-1">
-                                                    <input
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        step="1"
-                                                        min="1"
-                                                        aria-label={`Set ${idx + 1} duration (seconds)`}
-                                                        placeholder="Hold duration (sec)"
-                                                        value={row.durationSec}
-                                                        onChange={(e) =>
-                                                            handleUpdateSet(
-                                                                row.key,
-                                                                "durationSec",
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                        className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
-                                                    />
-                                                </div>
-                                            ) : null}
+                                            <SetMeasureInputs
+                                                trackingType={selectedExercise.trackingType}
+                                                row={row}
+                                                labelPrefix={`Set ${idx + 1}`}
+                                                onChange={(field, value) =>
+                                                    handleUpdateSet(row.key, field, value)
+                                                }
+                                            />
 
                                             {sets.length > 1 ? (
                                                 <button

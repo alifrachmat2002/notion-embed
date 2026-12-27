@@ -150,7 +150,7 @@ describe("exercise options", () => {
         expect(result.selected).toBe("Bicep curl hold");
         expect(result.unchartable).toBe("all-holds");
         expect(result.stats).toMatchObject({ sets: 6, volume: 0, maxWeight: 0 });
-        expect(result.exclusions).toEqual({ holds: 6, missingReps: 0 });
+        expect(result.exclusions).toEqual({ holds: 6, missingReps: 0, tutOnly: 0 });
     });
 
     it("selects the first option when none is requested", () => {
@@ -205,7 +205,7 @@ describe("timed holds", () => {
     });
 
     it("reports the hold as excluded", () => {
-        expect(view(log).exclusions).toEqual({ holds: 1, missingReps: 0 });
+        expect(view(log).exclusions).toEqual({ holds: 1, missingReps: 0, tutOnly: 0 });
     });
 
     it("recognises a bare seconds marker, not just the word hold", () => {
@@ -220,13 +220,13 @@ describe("timed holds", () => {
         ]);
 
         // Excluded either way; the point is that the reason is reported right.
-        expect(result.exclusions).toEqual({ holds: 1, missingReps: 0 });
+        expect(result.exclusions).toEqual({ holds: 1, missingReps: 0, tutOnly: 0 });
     });
 
     it("does not mistake an ordinary set title for a hold", () => {
         const result = view(sets(2, { name: "Bicep Curl - Set 1" }));
 
-        expect(result.exclusions).toEqual({ holds: 0, missingReps: 0 });
+        expect(result.exclusions).toEqual({ holds: 0, missingReps: 0, tutOnly: 0 });
         expect(result.stats.volume).toBe(168);
     });
 });
@@ -253,7 +253,11 @@ describe("sets with no rep count", () => {
     });
 
     it("reports them as excluded", () => {
-        expect(view(log).exclusions).toEqual({ holds: 0, missingReps: 2 });
+        expect(view(log).exclusions).toEqual({
+            holds: 0,
+            missingReps: 2,
+            tutOnly: 0,
+        });
     });
 });
 
@@ -430,5 +434,63 @@ describe("consistency calendar", () => {
         expect(
             result.calendar.find((day) => day.date === "2026-08-01")?.count,
         ).toBe(3);
+    });
+});
+
+describe("time under tension", () => {
+    const log = [
+        workout({ date: "2026-08-20", weight: 40, reps: 8, durationSec: 32 }),
+        workout({ date: "2026-08-20", weight: 40, reps: null, durationSec: 45 }),
+        workout({ date: "2026-08-27", weight: 40, reps: 8 }),
+        workout({ date: "2026-08-28", weight: 40, reps: null, durationSec: 50 }),
+    ];
+
+    it("plots the longest and total time under tension per session", () => {
+        expect(view(log).durationSeries).toEqual([
+            { date: "2026-08-20", maxDurationSec: 45, totalDurationSec: 77 },
+            { date: "2026-08-28", maxDurationSec: 50, totalDurationSec: 50 },
+        ]);
+        expect(view(log).tracksTut).toBe(true);
+    });
+
+    it("keeps weight × reps figures to sets with reps", () => {
+        const result = view(log);
+        expect(result.stats.volume).toBe(640);
+        expect(result.repSeries.map((p) => p.reps)).toEqual([8, 8]);
+    });
+
+    it("reports sets counted only in seconds apart from those missing reps", () => {
+        expect(view(log).exclusions).toEqual({
+            holds: 0,
+            missingReps: 0,
+            tutOnly: 2,
+        });
+    });
+
+    it("explains an exercise logged only by time under tension, and keeps it chartable", () => {
+        const result = view([
+            workout({ exercise: "Wall Sit", weight: 0, reps: null, durationSec: 60 }),
+        ]);
+        expect(result.unchartable).toBe("tut-only");
+        expect(result.exercises[0].usableSets).toBe(1);
+        expect(result.durationSeries).toHaveLength(1);
+    });
+
+    it("shows no panel for an exercise never logged in seconds", () => {
+        expect(view([workout()]).tracksTut).toBe(false);
+    });
+
+    it("never reads a timed hold's seconds as time under tension", () => {
+        const result = view([
+            workout({
+                exercise: "Plank",
+                trackingType: "timed",
+                weight: null,
+                reps: null,
+                durationSec: 60,
+            }),
+        ]);
+        expect(result.kind).toBe("timed");
+        expect(result.tracksTut).toBe(false);
     });
 });

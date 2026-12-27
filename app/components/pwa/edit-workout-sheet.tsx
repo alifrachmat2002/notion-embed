@@ -231,7 +231,12 @@ export function EditWorkoutSheet({
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+                {/* noValidate: applySetPatch checks the whole set before saving. */}
+                <form
+                    noValidate
+                    onSubmit={handleSubmit}
+                    className="mt-4 space-y-3"
+                >
                     <label className="block space-y-1">
                         <span className="text-xs font-medium text-muted">
                             Date
@@ -245,7 +250,7 @@ export function EditWorkoutSheet({
                     </label>
 
                     {set.trackingType === "weighted" ? (
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-3 gap-3">
                             <label className="space-y-1">
                                 <span className="text-xs font-medium text-muted">
                                     Weight (kg)
@@ -276,24 +281,60 @@ export function EditWorkoutSheet({
                                     className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
                                 />
                             </label>
+                            <label className="space-y-1">
+                                <span className="text-xs font-medium text-muted">
+                                    TUT (sec)
+                                </span>
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    step="1"
+                                    min="1"
+                                    aria-label="Time under tension (seconds)"
+                                    value={durationSec}
+                                    onChange={(e) =>
+                                        setDurationSec(e.target.value)
+                                    }
+                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
+                                />
+                            </label>
                         </div>
                     ) : null}
 
                     {set.trackingType === "bodyweight" ? (
-                        <label className="block space-y-1">
-                            <span className="text-xs font-medium text-muted">
-                                Reps
-                            </span>
-                            <input
-                                type="number"
-                                inputMode="numeric"
-                                step="1"
-                                min="1"
-                                value={reps}
-                                onChange={(e) => setReps(e.target.value)}
-                                className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
-                            />
-                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="space-y-1">
+                                <span className="text-xs font-medium text-muted">
+                                    Reps
+                                </span>
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    step="1"
+                                    min="1"
+                                    value={reps}
+                                    onChange={(e) => setReps(e.target.value)}
+                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
+                                />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="text-xs font-medium text-muted">
+                                    TUT (sec)
+                                </span>
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    step="1"
+                                    min="1"
+                                    aria-label="Time under tension (seconds)"
+                                    value={durationSec}
+                                    onChange={(e) =>
+                                        setDurationSec(e.target.value)
+                                    }
+                                    className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
+                                />
+                            </label>
+                        </div>
                     ) : null}
 
                     {set.trackingType === "timed" ? (

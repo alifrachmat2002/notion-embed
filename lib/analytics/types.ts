@@ -59,11 +59,15 @@ export type VolumePoint = {
     volume: number;
 };
 
+/**
+ * One session's seconds: a timed exercise's holds, or a weighted or
+ * bodyweight exercise's time under tension.
+ */
 export type DurationPoint = {
     date: string;
-    /** Longest single hold in seconds for that session. */
+    /** Longest single set in seconds for that session. */
     maxDurationSec: number;
-    /** Combined hold time in seconds across all sets in that session. */
+    /** Combined seconds across all sets in that session. */
     totalDurationSec: number;
 };
 
@@ -86,14 +90,23 @@ export type ExerciseStats = {
 
 /** What was withheld from the figures, so the page can disclose it. */
 export type Exclusions = {
-    /** Sets dropped for a missing or zero rep count. */
+    /** Sets dropped for a missing or zero rep count, with no time under tension either. */
     missingReps: number;
+    /**
+     * Sets counted in time under tension instead of reps: left out of the
+     * weight × reps figures, and plotted in the time under tension panel.
+     */
+    tutOnly: number;
     /** Sets dropped as timed holds, where reps actually store seconds. */
     holds: number;
 };
 
 /** Why an exercise has nothing to plot, so the page can say so. */
-export type UnchartableReason = "all-holds" | "no-reps" | "none-in-period";
+export type UnchartableReason =
+    | "all-holds"
+    | "no-reps"
+    | "tut-only"
+    | "none-in-period";
 
 export type AnalyticsView = {
     exercises: ExerciseOption[];
@@ -105,7 +118,13 @@ export type AnalyticsView = {
     weightSeries: WeightPoint[];
     repSeries: RepPoint[];
     volumeSeries: VolumePoint[];
+    /** Hold seconds for a timed exercise; time under tension for the others. */
     durationSeries: DurationPoint[];
+    /**
+     * Whether a weighted or bodyweight exercise has ever been logged with
+     * time under tension, so its panel shows even in a period without any.
+     */
+    tracksTut: boolean;
     /** Full calendar year for `calendarYear`, filtered to `selected`. */
     calendar: CalendarActivity[];
     calendarYear: number;
