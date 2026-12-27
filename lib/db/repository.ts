@@ -101,6 +101,20 @@ export async function getExerciseById(
     return row ?? null;
 }
 
+/** The given exercises, in one query, keyed by id. Missing ids are absent. */
+export async function getExercisesByIds(
+    db: AppDb,
+    ids: number[],
+): Promise<Map<number, ExerciseRow>> {
+    const unique = Array.from(new Set(ids));
+    if (unique.length === 0) return new Map();
+    const rows = await db
+        .select()
+        .from(exercises)
+        .where(inArray(exercises.id, unique));
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
 export async function getExerciseByName(
     db: AppDb,
     name: string,
@@ -319,6 +333,35 @@ export async function listWorkoutSets(
     return orderedQuery;
 }
 
+/** The given sets joined to their exercises, in id order, in one query. */
+export async function listWorkoutSetsByIds(
+    db: AppDb,
+    ids: number[],
+): Promise<WorkoutSetWithExercise[]> {
+    if (ids.length === 0) return [];
+    return db
+        .select({
+            id: workoutSets.id,
+            date: workoutSets.date,
+            exerciseId: workoutSets.exerciseId,
+            workoutType: workoutSets.workoutType,
+            weightKg: workoutSets.weightKg,
+            reps: workoutSets.reps,
+            durationSec: workoutSets.durationSec,
+            distanceKm: workoutSets.distanceKm,
+            notes: workoutSets.notes,
+            externalId: workoutSets.externalId,
+            createdAt: workoutSets.createdAt,
+            exerciseName: exercises.name,
+            muscleGroup: exercises.muscleGroup,
+            trackingType: exercises.trackingType,
+        })
+        .from(workoutSets)
+        .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
+        .where(inArray(workoutSets.id, ids))
+        .orderBy(asc(workoutSets.id));
+}
+
 export async function getRecentWorkouts(
     db: AppDb,
     limit = 30,
@@ -430,60 +473,6 @@ export type WorkoutMenuWithItems = WorkoutMenuRow & {
     items: WorkoutMenuItemWithExercise[];
 };
 
-export type CreateWorkoutMenuInput = {
-    name: string;
-    exerciseIds: number[];
-};
-
-export type UpdateWorkoutMenuInput = {
-    name?: string;
-    exerciseIds?: number[];
-};
-
-function dedupePositiveIds(ids: number[]): number[] {
-    const seen = new Set<number>();
-    const result: number[] = [];
-    for (const id of ids) {
-        if (!Number.isInteger(id) || id <= 0) {
-            throw new Error("Invalid exercise id in menu");
-        }
-        if (!seen.has(id)) {
-            seen.add(id);
-            result.push(id);
-        }
-    }
-    return result;
-}
-
-async function assertStrengthExercisesExist(
-    db: AppDb,
-    exerciseIds: number[],
-): Promise<void> {
-    if (exerciseIds.length === 0) {
-        throw new Error("Select at least one exercise for the menu");
-    }
-
-    const found = await db
-        .select({
-            id: exercises.id,
-            name: exercises.name,
-            trackingType: exercises.trackingType,
-        })
-        .from(exercises)
-        .where(inArray(exercises.id, exerciseIds));
-
-    if (found.length !== exerciseIds.length) {
-        throw new Error("One or more selected exercises were not found");
-    }
-
-    const cardio = found.find((e) => e.trackingType === "cardio");
-    if (cardio) {
-        throw new Error(
-            `Menus only support strength exercises ("${cardio.name}" is cardio)`,
-        );
-    }
-}
-
 export async function listWorkoutMenus(
     db: AppDb,
 ): Promise<WorkoutMenuWithItems[]> {
@@ -551,82 +540,69 @@ export async function getWorkoutMenuById(
     return { ...menu, items };
 }
 
-export async function createWorkoutMenu(
+/**
+ * Writes a new menu and its items in one batch, so a failure part-way leaves
+ * no menu behind. Checks nothing: the menus module validates first. Returns
+ * the new menu's id.
+ */
+export async function insertWorkoutMenu(
     db: AppDb,
-    input: CreateWorkoutMenuInput,
-): Promise<WorkoutMenuWithItems> {
-    const name = input.name.trim();
-    if (!name) {
-        throw new Error("Menu name is required");
-    }
-
-    const exerciseIds = dedupePositiveIds(input.exerciseIds);
-    await assertStrengthExercisesExist(db, exerciseIds);
-
-    const [created] = await db
-        .insert(workoutMenus)
-        .values({ name })
-        .returning();
-
-    await db.insert(workoutMenuItems).values(
-        exerciseIds.map((exerciseId, position) => ({
-            menuId: created.id,
-            exerciseId,
-            position,
-        })),
-    );
-
-    const hydrated = await getWorkoutMenuById(db, created.id);
-    if (!hydrated) {
-        throw new Error("Failed to load created menu");
-    }
-    return hydrated;
-}
-
-export async function updateWorkoutMenu(
-    db: AppDb,
-    id: number,
-    patch: UpdateWorkoutMenuInput,
-): Promise<WorkoutMenuWithItems | null> {
-    const existing = await getWorkoutMenuById(db, id);
-    if (!existing) return null;
-
-    let trimmedName: string | undefined;
-    if (patch.name !== undefined) {
-        trimmedName = patch.name.trim();
-        if (!trimmedName) {
-            throw new Error("Menu name cannot be empty");
-        }
-    }
-
-    let exerciseIds: number[] | undefined;
-    if (patch.exerciseIds !== undefined) {
-        exerciseIds = dedupePositiveIds(patch.exerciseIds);
-        await assertStrengthExercisesExist(db, exerciseIds);
-    }
-
-    if (trimmedName !== undefined) {
-        await db
-            .update(workoutMenus)
-            .set({ name: trimmedName })
-            .where(eq(workoutMenus.id, id));
-    }
-
-    if (exerciseIds !== undefined) {
-        await db
-            .delete(workoutMenuItems)
-            .where(eq(workoutMenuItems.menuId, id));
-
-        await db.insert(workoutMenuItems).values(
-            exerciseIds.map((exerciseId, position) => ({
-                menuId: id,
+    input: { name: string; exerciseIds: number[] },
+): Promise<number> {
+    const menuId = sql<number>`(select ${workoutMenus.id} from ${workoutMenus} where ${workoutMenus.name} = ${input.name})`;
+    const [[created]] = await db.batch([
+        db
+            .insert(workoutMenus)
+            .values({ name: input.name })
+            .returning({ id: workoutMenus.id }),
+        db.insert(workoutMenuItems).values(
+            input.exerciseIds.map((exerciseId, position) => ({
+                menuId,
                 exerciseId,
                 position,
             })),
+        ),
+    ]);
+    return created.id;
+}
+
+/**
+ * Renames a menu and/or replaces its items in one batch, so a failure
+ * part-way keeps the old name and items. Checks nothing: the menus module
+ * validates first.
+ */
+export async function replaceWorkoutMenu(
+    db: AppDb,
+    id: number,
+    patch: { name?: string; exerciseIds?: number[] },
+): Promise<void> {
+    const statements = [];
+    if (patch.name !== undefined) {
+        statements.push(
+            db
+                .update(workoutMenus)
+                .set({ name: patch.name })
+                .where(eq(workoutMenus.id, id)),
         );
     }
-
-    return getWorkoutMenuById(db, id);
+    if (patch.exerciseIds !== undefined) {
+        statements.push(
+            db.delete(workoutMenuItems).where(eq(workoutMenuItems.menuId, id)),
+        );
+        if (patch.exerciseIds.length > 0) {
+            statements.push(
+                db.insert(workoutMenuItems).values(
+                    patch.exerciseIds.map((exerciseId, position) => ({
+                        menuId: id,
+                        exerciseId,
+                        position,
+                    })),
+                ),
+            );
+        }
+    }
+    const [first, ...rest] = statements;
+    if (first) await db.batch([first, ...rest]);
 }
 
 export async function deleteWorkoutMenu(

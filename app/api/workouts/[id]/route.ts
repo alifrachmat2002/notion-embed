@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { requireWriteAuth } from "@/lib/auth/guard";
-import { normalizeDateKey } from "@/lib/date";
 import { getDb } from "@/lib/db/client";
 import {
-    deleteWorkoutSet,
-    getWorkoutSetById,
-    updateWorkoutSet,
-} from "@/lib/db/repository";
-import { applySetPatch } from "@/lib/workouts/set-shape";
+    failureResponse,
+    parseRouteId,
+    readJsonBody,
+} from "@/lib/http/write-response";
+import { deleteSet, editSet } from "@/lib/workouts/workout-log";
+
+function invalidId() {
+    return NextResponse.json(
+        { error: "Invalid workout set id" },
+        { status: 400 },
+    );
+}
 
 export async function PATCH(
     request: Request,
@@ -16,56 +22,16 @@ export async function PATCH(
     const denied = requireWriteAuth(request);
     if (denied) return denied;
 
-    const { id } = await context.params;
-    const setId = Number(id);
-    if (!Number.isInteger(setId) || setId <= 0) {
-        return NextResponse.json(
-            { error: "Invalid workout set id" },
-            { status: 400 },
-        );
-    }
+    const setId = parseRouteId((await context.params).id);
+    if (!setId) return invalidId();
 
-    let body: Record<string, unknown>;
-    try {
-        body = (await request.json()) as Record<string, unknown>;
-    } catch {
-        return NextResponse.json(
-            { error: "Invalid JSON body" },
-            { status: 400 },
-        );
-    }
+    const read = await readJsonBody(request);
+    if (!read.ok) return read.response;
 
-    const db = await getDb();
-    const existing = await getWorkoutSetById(db, setId);
-    if (!existing) {
-        return NextResponse.json(
-            { error: "Workout set not found" },
-            { status: 404 },
-        );
-    }
+    const result = await editSet(await getDb(), setId, read.body);
+    if (!result.ok) return failureResponse(result);
 
-    let date: string | undefined;
-    if (body.date !== undefined) {
-        const normalized =
-            typeof body.date === "string" ? normalizeDateKey(body.date) : null;
-        if (!normalized) {
-            return NextResponse.json(
-                { error: "Invalid date (expected YYYY-MM-DD)" },
-                { status: 400 },
-            );
-        }
-        date = normalized;
-    }
-
-    const shaped = applySetPatch(existing, body);
-    if (!shaped.ok) {
-        return NextResponse.json({ error: shaped.error }, { status: 400 });
-    }
-
-    await updateWorkoutSet(db, setId, { date, ...shaped.patch });
-    const updated = await getWorkoutSetById(db, setId);
-
-    return NextResponse.json({ set: updated });
+    return NextResponse.json({ set: result.set });
 }
 
 export async function DELETE(
@@ -75,23 +41,11 @@ export async function DELETE(
     const denied = requireWriteAuth(request);
     if (denied) return denied;
 
-    const { id } = await context.params;
-    const setId = Number(id);
-    if (!Number.isInteger(setId) || setId <= 0) {
-        return NextResponse.json(
-            { error: "Invalid workout set id" },
-            { status: 400 },
-        );
-    }
+    const setId = parseRouteId((await context.params).id);
+    if (!setId) return invalidId();
 
-    const db = await getDb();
-    const deleted = await deleteWorkoutSet(db, setId);
-    if (!deleted) {
-        return NextResponse.json(
-            { error: "Workout set not found" },
-            { status: 404 },
-        );
-    }
+    const result = await deleteSet(await getDb(), setId);
+    if (!result.ok) return failureResponse(result);
 
-    return NextResponse.json({ deleted: true, id: setId });
+    return NextResponse.json({ deleted: true, id: result.id });
 }
