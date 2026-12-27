@@ -5,6 +5,7 @@ import {
 } from "@/lib/cardio/duration";
 import { formatPace } from "@/lib/cardio/format-pace";
 import type { MuscleGroup, RunType, TrackingType } from "./domain";
+import type { Measure } from "./set-shape";
 import type { LogWorkoutCommand } from "./workout-log";
 
 /**
@@ -16,7 +17,8 @@ import type { LogWorkoutCommand } from "./workout-log";
 
 export type QuickLogMode = "menu" | "strength" | "cardio";
 export type StrengthTrackingType = Exclude<TrackingType, "cardio">;
-export type SetField = "weightKg" | "reps" | "durationSec";
+/** The measures a strength set is typed in. */
+export type SetField = Exclude<Measure, "distanceKm">;
 
 /** One set as typed: every measure is the raw text of its input. */
 export type SetDraft = {
@@ -147,6 +149,11 @@ function sessionMeasures(session: LastSession | null): Measures[] {
     }));
 }
 
+/** The date a draft was pre-filled from: only a session with sets counts. */
+function prefillDateOf(session: LastSession | null): string | null {
+    return session && session.sets.length > 0 ? session.date : null;
+}
+
 const measuresOf = ({ weightKg, reps, durationSec }: SetDraft): Measures => ({
     weightKg,
     reps,
@@ -258,14 +265,13 @@ export function quickLogReducer(
             const sets = sessionMeasures(action.session).map((m) =>
                 keys.draft(m),
             );
-            const hasSession = Boolean(action.session?.sets.length);
             return {
                 ...state,
                 nextKey: keys.nextKey,
                 strength: {
                     ...state.strength,
                     sets,
-                    prefillDate: hasSession ? action.session!.date : null,
+                    prefillDate: prefillDateOf(action.session),
                     loadingPrefill: false,
                 },
             };
@@ -317,7 +323,7 @@ export function quickLogReducer(
                     muscleGroup: item.muscleGroup,
                     trackingType: item.trackingType,
                     included: true,
-                    prefillDate: session?.sets.length ? session.date : null,
+                    prefillDate: prefillDateOf(session),
                     sets: sessionMeasures(session).map((m) => keys.draft(m)),
                 });
             }

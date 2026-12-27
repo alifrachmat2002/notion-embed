@@ -18,7 +18,7 @@ Writing what was trained on one date: strength sets for one or more exercises (S
 _Avoid_: "session" for one log (a last session is every set of one exercise on its most recent date).
 
 **Quick-Log draft**:
-What is being written on `/log` before it is saved: the chosen mode (Menu, Exercise or Cardio), the date, and that mode's sets or run as typed. Adding a set copies the last one, and an exercise always keeps one set. Picking an exercise, or a Menu, pre-fills it from its last session. Saving turns the draft into a `LogWorkoutCommand` and posts it; after a save, an exercise log clears its notes and a run clears its distance, duration and notes. The draft and its rules live in `lib/workouts/quick-log-state.ts`; the screen only fetches and renders.
+What is being written on `/log` before it is saved: the chosen mode (Menu, Strength, shown as the *Exercise* tab, or Cardio), the date, and that mode's sets or run as typed. Adding a set copies the last one, and an exercise always keeps one set. Picking an exercise pre-fills its sets from its last session; picking a Menu does the same for each exercise in it. Saving turns the draft into a `LogWorkoutCommand` and posts it; after a save, a Strength log clears its notes and a run clears its distance, duration and notes. The draft and its rules live in `lib/workouts/quick-log-state.ts`; the screen only fetches and renders.
 _Avoid_: "form state" for the draft; "session" for one save.
 
 **Dashboard**:

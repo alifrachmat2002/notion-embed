@@ -53,6 +53,11 @@ function readDate(raw: unknown): string | null {
     return typeof raw === "string" ? normalizeDateKey(raw) : null;
 }
 
+/** A run's exercise, or null for the default "Running". */
+function readRunExerciseId(raw: unknown): number | null {
+    return typeof raw === "number" && Number.isInteger(raw) ? raw : null;
+}
+
 function readId(raw: unknown): number | null {
     const id = Number(raw);
     return Number.isInteger(id) && id > 0 ? id : null;
@@ -80,11 +85,7 @@ export function parseLogWorkoutRequest(
     if (!date) return invalid("A valid date (YYYY-MM-DD) is required");
 
     if (mode === "cardio") {
-        const exerciseId =
-            typeof body.exerciseId === "number" &&
-            Number.isInteger(body.exerciseId)
-                ? body.exerciseId
-                : null;
+        const exerciseId = readRunExerciseId(body.exerciseId);
         return {
             ok: true,
             command: { kind: "run", date, exerciseId, run: body },
@@ -104,9 +105,7 @@ export function parseLogWorkoutRequest(
         };
     }
 
-    const entries = readEntries(body.items);
-    if (!Array.isArray(entries)) return entries;
-    return { ok: true, command: { kind: "sets", date, entries } };
+    return setsCommand(date, body.items);
 }
 
 /**
@@ -124,11 +123,7 @@ function parseCommandBody(
         if (!run || typeof run !== "object" || Array.isArray(run)) {
             return invalid("Include the run to log");
         }
-        const exerciseId =
-            typeof body.exerciseId === "number" &&
-            Number.isInteger(body.exerciseId)
-                ? body.exerciseId
-                : null;
+        const exerciseId = readRunExerciseId(body.exerciseId);
         return {
             ok: true,
             command: {
@@ -140,7 +135,14 @@ function parseCommandBody(
         };
     }
 
-    const entries = readEntries(body.entries);
+    return setsCommand(date, body.entries);
+}
+
+function setsCommand(
+    date: string,
+    rawEntries: unknown,
+): { ok: true; command: LogWorkoutCommand } | WriteFailure {
+    const entries = readEntries(rawEntries);
     if (!Array.isArray(entries)) return entries;
     return { ok: true, command: { kind: "sets", date, entries } };
 }
