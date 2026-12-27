@@ -11,7 +11,11 @@ A standalone, mobile-first fitness PWA backed by Turso (libSQL / SQLite) via Dri
 ## Language
 
 **Menu**:
-A named, ordered list of strength exercises (e.g. *Push Day*, *Shoulder Day*, *Leg Day*) saved in `workout_menus` / `workout_menu_items` to speed up logging on `/log`. Selecting a menu pre-fills each exercise from its last logged session, lets the user adjust sets/reps/weight or skip individual exercises, and saves normal `workout_sets` rows in one batch.
+A named, ordered list of strength exercises (e.g. *Push Day*, *Shoulder Day*, *Leg Day*) saved in `workout_menus` / `workout_menu_items` to speed up logging on `/log`. Selecting a menu pre-fills each exercise from its last logged session, lets the user adjust sets/reps/weight or skip individual exercises, and saves normal `workout_sets` rows in one batch. Saving a Menu itself (its name and exercises) is also all or nothing.
+
+**Workout log / log a workout**:
+Writing what was trained on one date: strength sets for one or more exercises (Strength mode logs one, a Menu logs each exercise it includes), or a single run. The server accepts it as one command, `LogWorkoutCommand`, and logs it whole or not at all: if any set is wrong, or any exercise is missing, nothing is written. A run with no exercise goes to *Running*, which is created on first use. The workout log, Menus and the exercise catalog are saved through `lib/workouts/workout-log.ts`, `menus.ts` and `exercises.ts`; the API routes only check access, read the request and turn the result into a status.
+_Avoid_: "session" for one log (a last session is every set of one exercise on its most recent date).
 
 **Dashboard**:
 A full-page analytics view built from one shell: a title, a row of page-level controls, a row of stat cards, and titled panels below. `/strength` and `/cardio` are the two dashboards — `/` (`Overview`), `/log`, and `/embed/*` are not dashboards.
