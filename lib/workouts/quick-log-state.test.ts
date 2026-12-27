@@ -104,6 +104,32 @@ describe("strength sets", () => {
         expect(values(state)).toEqual([{ weightKg: "", reps: "", durationSec: "" }]);
     });
 
+    it("carries time under tension through pre-fill, Add set and the command", () => {
+        const state = run(
+            start(),
+            { type: "strengthPrefillStarted" },
+            {
+                type: "strengthPrefillLoaded",
+                exerciseId: 1,
+                session: {
+                    date: "2026-12-20",
+                    sets: [{ weightKg: 60, reps: null, durationSec: 40 }],
+                },
+            },
+            { type: "addSet" },
+            { type: "updateSet", key: "set-3", field: "reps", value: "8" },
+        );
+        expect(values(state)).toEqual([
+            { weightKg: "60", reps: "", durationSec: "40" },
+            { weightKg: "60", reps: "8", durationSec: "40" },
+        ]);
+        const built = buildLogWorkoutCommand(state);
+        expect(built.ok && built.command.kind === "sets" && built.command.entries[0].sets).toEqual([
+            { weightKg: 60, reps: null, durationSec: 40, notes: "" },
+            { weightKg: 60, reps: 8, durationSec: 40, notes: null },
+        ]);
+    });
+
     it("ignores a last session that arrives for an exercise no longer selected", () => {
         const state = run(
             start(),
