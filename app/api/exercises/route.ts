@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireWriteAuth } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db/client";
-import { createExercise, listExercises } from "@/lib/db/repository";
-import {
-    isMuscleGroup,
-    isTrackingType,
-    type MuscleGroup,
-} from "@/lib/workouts/domain";
+import { listExercises } from "@/lib/db/repository";
+import { failureResponse, readJsonBody } from "@/lib/http/write-response";
+import { addExercise } from "@/lib/workouts/exercises";
 
 export async function GET() {
     const db = await getDb();
@@ -18,61 +15,11 @@ export async function POST(request: Request) {
     const denied = requireWriteAuth(request);
     if (denied) return denied;
 
-    let body: {
-        name?: unknown;
-        muscleGroup?: unknown;
-        trackingType?: unknown;
-    };
-    try {
-        body = (await request.json()) as typeof body;
-    } catch {
-        return NextResponse.json(
-            { error: "Invalid JSON body" },
-            { status: 400 },
-        );
-    }
+    const read = await readJsonBody(request);
+    if (!read.ok) return read.response;
 
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    if (!name) {
-        return NextResponse.json(
-            { error: "Exercise name is required" },
-            { status: 400 },
-        );
-    }
+    const result = await addExercise(await getDb(), read.body);
+    if (!result.ok) return failureResponse(result);
 
-    const trackingType = isTrackingType(body.trackingType)
-        ? body.trackingType
-        : null;
-    if (!trackingType) {
-        return NextResponse.json(
-            { error: "Valid trackingType is required" },
-            { status: 400 },
-        );
-    }
-
-    let muscleGroup: MuscleGroup | null = null;
-    if (body.muscleGroup !== undefined && body.muscleGroup !== null && body.muscleGroup !== "") {
-        if (!isMuscleGroup(body.muscleGroup)) {
-            return NextResponse.json(
-                { error: "Invalid muscleGroup" },
-                { status: 400 },
-            );
-        }
-        muscleGroup = body.muscleGroup;
-    }
-
-    try {
-        const db = await getDb();
-        const created = await createExercise(db, {
-            name,
-            muscleGroup,
-            trackingType,
-        });
-        return NextResponse.json({ exercise: created }, { status: 201 });
-    } catch (error) {
-        const message =
-            error instanceof Error ? error.message : "Failed to create exercise";
-        const status = message.toLowerCase().includes("unique") ? 409 : 400;
-        return NextResponse.json({ error: message }, { status });
-    }
+    return NextResponse.json({ exercise: result.exercise }, { status: 201 });
 }
