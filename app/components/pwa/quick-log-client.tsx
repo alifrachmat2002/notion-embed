@@ -25,6 +25,7 @@ import {
 } from "@/lib/workouts/domain";
 import {
     buildLogWorkoutCommand,
+    draftSetError,
     effectiveMenuId,
     filterStrengthExercises,
     initialQuickLogState,
@@ -326,6 +327,11 @@ export function QuickLogClient({
             setError(built.error);
             return;
         }
+        const shapeError = draftSetError(state, selectedExercise);
+        if (shapeError) {
+            setError(shapeError);
+            return;
+        }
 
         setSubmitting(true);
         try {
@@ -401,7 +407,11 @@ export function QuickLogClient({
                 {headerActions}
             </header>
 
+            {/* noValidate: whether a set is whole depends on its other fields
+                (reps, time under tension, or both), which per-field browser
+                checks can't see, so draftSetError judges it instead. */}
             <form
+                noValidate
                 onSubmit={handleFormSubmit}
                 className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
             >

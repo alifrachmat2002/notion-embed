@@ -231,7 +231,12 @@ export function EditWorkoutSheet({
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+                {/* noValidate: applySetPatch checks the whole set before saving. */}
+                <form
+                    noValidate
+                    onSubmit={handleSubmit}
+                    className="mt-4 space-y-3"
+                >
                     <label className="block space-y-1">
                         <span className="text-xs font-medium text-muted">
                             Date

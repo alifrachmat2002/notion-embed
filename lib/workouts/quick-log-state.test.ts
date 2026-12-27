@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     buildLogWorkoutCommand,
+    draftSetError,
     effectiveMenuId,
     filterStrengthExercises,
     initialQuickLogState,
@@ -422,5 +423,54 @@ describe("effectiveMenuId and filterStrengthExercises", () => {
         expect(filterStrengthExercises(exercises, "").map((e) => e.id)).toEqual([1, 2]);
         expect(filterStrengthExercises(exercises, " CHEST ").map((e) => e.id)).toEqual([1]);
         expect(filterStrengthExercises(exercises, "run").map((e) => e.id)).toEqual([]);
+    });
+});
+
+describe("draftSetError", () => {
+    const squat = { name: "Squat", trackingType: "weighted" as const };
+
+    it("accepts a set with only time under tension", () => {
+        const state = run(
+            start(),
+            { type: "updateSet", key: "set-1", field: "weightKg", value: "60" },
+            { type: "updateSet", key: "set-1", field: "durationSec", value: "40" },
+        );
+        expect(draftSetError(state, squat)).toBeNull();
+    });
+
+    it("names the exercise and set that has neither reps nor seconds", () => {
+        const state = run(
+            start(),
+            { type: "updateSet", key: "set-1", field: "weightKg", value: "60" },
+            { type: "updateSet", key: "set-1", field: "reps", value: "8" },
+            { type: "addSet" },
+            { type: "updateSet", key: "set-2", field: "reps", value: "" },
+        );
+        expect(draftSetError(state, squat)).toBe(
+            "Squat — Set 2: Enter reps, time under tension (seconds), or both",
+        );
+    });
+
+    it("checks only the menu exercises that are included", () => {
+        const loaded = run(start({ hasMenus: true }), {
+            type: "menuPrefillLoaded",
+            menu: pushDay,
+            sessions: {},
+        });
+        expect(draftSetError(loaded, null)).toBe(
+            "Bench Press — Set 1: Weight (kg) must be 0 or greater",
+        );
+        const filled = run(
+            loaded,
+            { type: "toggleMenuExercise", exerciseId: 1 },
+            {
+                type: "updateMenuSet",
+                exerciseId: 2,
+                key: loaded.menu.drafts[1].sets[0].key,
+                field: "durationSec",
+                value: "30",
+            },
+        );
+        expect(draftSetError(filled, null)).toBeNull();
     });
 });
