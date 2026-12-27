@@ -53,19 +53,29 @@ function readDate(raw: unknown): string | null {
     return typeof raw === "string" ? normalizeDateKey(raw) : null;
 }
 
+/** A run's exercise, or null for the default "Running". */
+function readRunExerciseId(raw: unknown): number | null {
+    return typeof raw === "number" && Number.isInteger(raw) ? raw : null;
+}
+
 function readId(raw: unknown): number | null {
     const id = Number(raw);
     return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 /**
- * Reads the POST /api/workouts body (modes "strength", "menu" and "cardio")
- * into a command. Only checks what needs no database; sets are checked by
+ * Reads the POST /api/workouts body into a command: either the command itself
+ * (`kind` "sets" or "run") or one of the older modes ("strength", "menu",
+ * "cardio"). Only checks what needs no database; sets are checked by
  * `logWorkout`, once each exercise's tracking type is known.
  */
 export function parseLogWorkoutRequest(
     body: Record<string, unknown>,
 ): { ok: true; command: LogWorkoutCommand } | WriteFailure {
+    if (body.kind === "sets" || body.kind === "run") {
+        return parseCommandBody(body);
+    }
+
     const { mode } = body;
     if (mode !== "strength" && mode !== "menu" && mode !== "cardio") {
         return invalid('Mode must be "menu", "strength", or "cardio"');
@@ -75,11 +85,7 @@ export function parseLogWorkoutRequest(
     if (!date) return invalid("A valid date (YYYY-MM-DD) is required");
 
     if (mode === "cardio") {
-        const exerciseId =
-            typeof body.exerciseId === "number" &&
-            Number.isInteger(body.exerciseId)
-                ? body.exerciseId
-                : null;
+        const exerciseId = readRunExerciseId(body.exerciseId);
         return {
             ok: true,
             command: { kind: "run", date, exerciseId, run: body },
@@ -99,12 +105,55 @@ export function parseLogWorkoutRequest(
         };
     }
 
-    if (!Array.isArray(body.items) || body.items.length === 0) {
+    return setsCommand(date, body.items);
+}
+
+/**
+ * The command sent as is (what the Quick-Log screen builds). Mode bodies stay
+ * accepted alongside it, since an installed PWA may still run older code.
+ */
+function parseCommandBody(
+    body: Record<string, unknown>,
+): { ok: true; command: LogWorkoutCommand } | WriteFailure {
+    const date = readDate(body.date);
+    if (!date) return invalid("A valid date (YYYY-MM-DD) is required");
+
+    if (body.kind === "run") {
+        const { run } = body;
+        if (!run || typeof run !== "object" || Array.isArray(run)) {
+            return invalid("Include the run to log");
+        }
+        const exerciseId = readRunExerciseId(body.exerciseId);
+        return {
+            ok: true,
+            command: {
+                kind: "run",
+                date,
+                exerciseId,
+                run: run as Record<string, unknown>,
+            },
+        };
+    }
+
+    return setsCommand(date, body.entries);
+}
+
+function setsCommand(
+    date: string,
+    rawEntries: unknown,
+): { ok: true; command: LogWorkoutCommand } | WriteFailure {
+    const entries = readEntries(rawEntries);
+    if (!Array.isArray(entries)) return entries;
+    return { ok: true, command: { kind: "sets", date, entries } };
+}
+
+function readEntries(raw: unknown): SetsEntry[] | WriteFailure {
+    if (!Array.isArray(raw) || raw.length === 0) {
         return invalid("Include at least one exercise to log");
     }
     const entries: SetsEntry[] = [];
-    for (let i = 0; i < body.items.length; i += 1) {
-        const item: unknown = body.items[i];
+    for (let i = 0; i < raw.length; i += 1) {
+        const item: unknown = raw[i];
         if (!item || typeof item !== "object") {
             return invalid(`Exercise entry ${i + 1} is invalid`);
         }
@@ -115,7 +164,7 @@ export function parseLogWorkoutRequest(
         }
         entries.push({ exerciseId, sets });
     }
-    return { ok: true, command: { kind: "sets", date, entries } };
+    return entries;
 }
 
 /**

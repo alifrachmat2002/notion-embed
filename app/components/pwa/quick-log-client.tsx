@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import {
     Activity,
     CheckCircle2,
@@ -21,53 +21,25 @@ import {
     MUSCLE_GROUPS,
     RUN_TYPES,
     type MuscleGroup,
-    type RunType,
     type TrackingType,
 } from "@/lib/workouts/domain";
 import {
-    durationPartsToSeconds,
-    EMPTY_DURATION_PARTS,
-    type DurationParts,
-} from "@/lib/cardio/duration";
-import { formatPace } from "@/lib/cardio/format-pace";
+    buildLogWorkoutCommand,
+    effectiveMenuId,
+    filterStrengthExercises,
+    initialQuickLogState,
+    isMenuPrefillLoading,
+    livePace as selectLivePace,
+    loggedMessage,
+    menuSignature,
+    quickLogReducer,
+    submitButton as selectSubmitButton,
+    type LastSession,
+    type SetField,
+} from "@/lib/workouts/quick-log-state";
 import { useAuth } from "./auth-provider";
 import { DurationHmsInput } from "./duration-hms-input";
 import { RecentWorkoutsFeed } from "./recent-workouts-feed";
-
-type SetDraft = {
-    key: string;
-    weightKg: string;
-    reps: string;
-    durationSec: string;
-};
-
-type LastSessionPayload = {
-    date: string;
-    sets: {
-        weightKg: number | null;
-        reps: number | null;
-        durationSec: number | null;
-    }[];
-};
-
-type MenuExerciseDraft = {
-    exerciseId: number;
-    exerciseName: string;
-    muscleGroup: MuscleGroup | null;
-    trackingType: Exclude<TrackingType, "cardio">;
-    included: boolean;
-    prefillDate: string | null;
-    sets: SetDraft[];
-};
-
-function makeDraft(overrides: Partial<Omit<SetDraft, "key">> = {}): SetDraft {
-    return {
-        key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        weightKg: overrides.weightKg ?? "",
-        reps: overrides.reps ?? "",
-        durationSec: overrides.durationSec ?? "",
-    };
-}
 
 const STRENGTH_TRACKING_OPTIONS: { value: Exclude<TrackingType, "cardio">; label: string }[] = [
     { value: "weighted", label: "Weighted (kg + reps)" },
@@ -98,10 +70,32 @@ export function QuickLogClient({
 }) {
     const { authenticated, openUnlockModal } = useAuth();
 
-    const [mode, setMode] = useState<"menu" | "strength" | "cardio">(() =>
-        initialMenus.length > 0 ? "menu" : "strength",
+    // The draft being logged, in all three modes (lib/workouts/quick-log-state.ts)
+    const [state, dispatch] = useReducer(quickLogReducer, undefined, () =>
+        initialQuickLogState({
+            date: formatLocalDateKey(),
+            hasMenus: initialMenus.length > 0,
+            exerciseId:
+                initialExercises.find((e) => e.trackingType !== "cardio")
+                    ?.id ?? null,
+        }),
     );
-    const [date, setDate] = useState(() => formatLocalDateKey());
+    const { mode, date } = state;
+    const {
+        exerciseId: selectedExerciseId,
+        sets,
+        prefillDate,
+        loadingPrefill,
+        notes: strengthNotes,
+    } = state.strength;
+    const menuDrafts = state.menu.drafts;
+    const {
+        runType,
+        distanceKm,
+        duration: cardioDuration,
+        notes: cardioNotes,
+    } = state.cardio;
+
     const [exercises, setExercises] =
         useState<ExerciseWithRecency[]>(initialExercises);
     const [recentSets, setRecentSets] =
@@ -117,40 +111,17 @@ export function QuickLogClient({
         setRecentSets(initialRecentSets);
     }, [initialRecentSets]);
 
-    // Menu state
+    // Menu selection
     const [selectedMenuId, setSelectedMenuId] = useState<number | null>(
         () => initialMenus[0]?.id ?? null,
     );
-    const [menuDrafts, setMenuDrafts] = useState<MenuExerciseDraft[]>([]);
-    const [loadedMenuSignature, setLoadedMenuSignature] = useState<string>("");
-
-    const effectiveSelectedMenuId = useMemo(() => {
-        if (
-            selectedMenuId !== null &&
-            menus.some((m) => m.id === selectedMenuId)
-        ) {
-            return selectedMenuId;
-        }
-        if (
-            preferredMenuId !== null &&
-            menus.some((m) => m.id === preferredMenuId)
-        ) {
-            return preferredMenuId;
-        }
-        return menus[0]?.id ?? null;
-    }, [menus, selectedMenuId, preferredMenuId]);
-
-    // Strength state
-    const [search, setSearch] = useState("");
-    const [selectedExerciseId, setSelectedExerciseId] = useState<number | null>(
-        () =>
-            initialExercises.find((e) => e.trackingType !== "cardio")?.id ??
-            null,
+    const effectiveSelectedMenuId = useMemo(
+        () => effectiveMenuId(menus, selectedMenuId, preferredMenuId),
+        [menus, selectedMenuId, preferredMenuId],
     );
-    const [sets, setSets] = useState<SetDraft[]>([makeDraft()]);
-    const [prefillDate, setPrefillDate] = useState<string | null>(null);
-    const [loadingPrefill, setLoadingPrefill] = useState(false);
-    const [strengthNotes, setStrengthNotes] = useState("");
+
+    // Exercise search
+    const [search, setSearch] = useState("");
 
     // Inline "+ New exercise" state
     const [creatingExercise, setCreatingExercise] = useState(false);
@@ -161,37 +132,23 @@ export function QuickLogClient({
     const [newExError, setNewExError] = useState<string | null>(null);
     const [savingExercise, setSavingExercise] = useState(false);
 
-    // Cardio state
-    const [runType, setRunType] = useState<RunType>("Easy Run");
-    const [distanceKm, setDistanceKm] = useState("");
-    const [cardioDuration, setCardioDuration] =
-        useState<DurationParts>(EMPTY_DURATION_PARTS);
-    const [cardioNotes, setCardioNotes] = useState("");
-
     // Feedback state
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [confirmation, setConfirmation] = useState<string | null>(null);
 
-    const strengthExercises = useMemo(
-        () => exercises.filter((e) => e.trackingType !== "cardio"),
-        [exercises],
+    const filteredExercises = useMemo(
+        () => filterStrengthExercises(exercises, search),
+        [exercises, search],
     );
-
-    const filteredExercises = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return strengthExercises;
-        return strengthExercises.filter(
-            (e) =>
-                e.name.toLowerCase().includes(q) ||
-                (e.muscleGroup ?? "").toLowerCase().includes(q),
-        );
-    }, [strengthExercises, search]);
 
     const selectedExercise = useMemo(
         () =>
-            strengthExercises.find((e) => e.id === selectedExerciseId) ?? null,
-        [strengthExercises, selectedExerciseId],
+            exercises.find(
+                (e) =>
+                    e.trackingType !== "cardio" && e.id === selectedExerciseId,
+            ) ?? null,
+        [exercises, selectedExerciseId],
     );
 
     const selectedMenu = useMemo(
@@ -199,13 +156,12 @@ export function QuickLogClient({
         [menus, effectiveSelectedMenuId],
     );
 
-    const selectedMenuSignature = useMemo(() => {
-        if (!selectedMenu) return "";
-        return `${selectedMenu.id}:${selectedMenu.items.map((i) => `${i.exerciseId}:${i.exerciseName}:${i.trackingType}`).join(",")}`;
-    }, [selectedMenu]);
+    const selectedMenuSignature = useMemo(
+        () => menuSignature(selectedMenu),
+        [selectedMenu],
+    );
 
-    const loadingMenuPrefill =
-        Boolean(selectedMenu) && loadedMenuSignature !== selectedMenuSignature;
+    const loadingMenuPrefill = isMenuPrefillLoading(state, selectedMenu);
 
     // Auto pre-fill every exercise in the selected menu from its last logged session
     useEffect(() => {
@@ -213,51 +169,15 @@ export function QuickLogClient({
             return;
         }
         let cancelled = false;
-        const signature = selectedMenuSignature;
-
-        const buildDrafts = (
-            sessions: Record<number, LastSessionPayload | null>,
-        ): MenuExerciseDraft[] =>
-            selectedMenu.items
-                .filter(
-                    (
-                        item,
-                    ): item is typeof item & {
-                        trackingType: Exclude<TrackingType, "cardio">;
-                    } => item.trackingType !== "cardio",
-                )
-                .map((item) => {
-                    const session = sessions[item.exerciseId] ?? null;
-                    const setsForExercise =
-                        session && session.sets.length > 0
-                            ? session.sets.map((s) =>
-                                  makeDraft({
-                                      weightKg:
-                                          s.weightKg !== null
-                                              ? String(s.weightKg)
-                                              : "",
-                                      reps:
-                                          s.reps !== null ? String(s.reps) : "",
-                                      durationSec:
-                                          s.durationSec !== null
-                                              ? String(s.durationSec)
-                                              : "",
-                                  }),
-                              )
-                            : [makeDraft()];
-                    return {
-                        exerciseId: item.exerciseId,
-                        exerciseName: item.exerciseName,
-                        muscleGroup: item.muscleGroup,
-                        trackingType: item.trackingType,
-                        included: true,
-                        prefillDate:
-                            session && session.sets.length > 0
-                                ? session.date
-                                : null,
-                        sets: setsForExercise,
-                    };
+        const loaded = (sessions: Record<number, LastSession | null>) => {
+            if (!cancelled) {
+                dispatch({
+                    type: "menuPrefillLoaded",
+                    menu: selectedMenu,
+                    sessions,
                 });
+            }
+        };
 
         fetch(`/api/menus/${selectedMenu.id}/last-sessions`, {
             cache: "no-store",
@@ -266,20 +186,11 @@ export function QuickLogClient({
             .then(
                 (
                     data: {
-                        sessions: Record<number, LastSessionPayload | null>;
+                        sessions: Record<number, LastSession | null>;
                     } | null,
-                ) => {
-                    if (cancelled) return;
-                    setMenuDrafts(buildDrafts(data?.sessions ?? {}));
-                    setLoadedMenuSignature(signature);
-                },
+                ) => loaded(data?.sessions ?? {}),
             )
-            .catch(() => {
-                if (!cancelled) {
-                    setMenuDrafts(buildDrafts({}));
-                    setLoadedMenuSignature(signature);
-                }
-            });
+            .catch(() => loaded({}));
 
         return () => {
             cancelled = true;
@@ -287,176 +198,68 @@ export function QuickLogClient({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedMenuSignature]);
 
-    const includedMenuExercises = useMemo(
-        () => menuDrafts.filter((d) => d.included),
-        [menuDrafts],
-    );
-
-    const totalMenuSets = useMemo(
-        () =>
-            includedMenuExercises.reduce((sum, d) => sum + d.sets.length, 0),
-        [includedMenuExercises],
-    );
-
     function handleToggleMenuExercise(exerciseId: number) {
-        setMenuDrafts((prev) =>
-            prev.map((d) =>
-                d.exerciseId === exerciseId
-                    ? { ...d, included: !d.included }
-                    : d,
-            ),
-        );
+        dispatch({ type: "toggleMenuExercise", exerciseId });
     }
 
     function handleAddMenuSet(exerciseId: number) {
-        setMenuDrafts((prev) =>
-            prev.map((d) => {
-                if (d.exerciseId !== exerciseId) return d;
-                const last = d.sets[d.sets.length - 1];
-                const nextSet = last
-                    ? makeDraft({
-                          weightKg: last.weightKg,
-                          reps: last.reps,
-                          durationSec: last.durationSec,
-                      })
-                    : makeDraft();
-                return { ...d, sets: [...d.sets, nextSet] };
-            }),
-        );
+        dispatch({ type: "addMenuSet", exerciseId });
     }
 
     function handleRemoveMenuSet(exerciseId: number, key: string) {
-        setMenuDrafts((prev) =>
-            prev.map((d) => {
-                if (d.exerciseId !== exerciseId || d.sets.length <= 1) return d;
-                return {
-                    ...d,
-                    sets: d.sets.filter((s) => s.key !== key),
-                };
-            }),
-        );
+        dispatch({ type: "removeMenuSet", exerciseId, key });
     }
 
     function handleUpdateMenuSet(
         exerciseId: number,
         key: string,
-        field: "weightKg" | "reps" | "durationSec",
+        field: SetField,
         value: string,
     ) {
-        setMenuDrafts((prev) =>
-            prev.map((d) => {
-                if (d.exerciseId !== exerciseId) return d;
-                return {
-                    ...d,
-                    sets: d.sets.map((s) =>
-                        s.key === key ? { ...s, [field]: value } : s,
-                    ),
-                };
-            }),
-        );
+        dispatch({ type: "updateMenuSet", exerciseId, key, field, value });
     }
 
     // Auto pre-fill from last session whenever selected exercise changes
     useEffect(() => {
-        if (!selectedExerciseId) {
-            setPrefillDate(null);
-            return;
-        }
+        dispatch({ type: "strengthPrefillStarted" });
+        if (!selectedExerciseId) return;
         let cancelled = false;
-        setLoadingPrefill(true);
-        setPrefillDate(null);
+        const loaded = (session: LastSession | null) => {
+            if (!cancelled) {
+                dispatch({
+                    type: "strengthPrefillLoaded",
+                    exerciseId: selectedExerciseId,
+                    session,
+                });
+            }
+        };
 
         fetch(`/api/exercises/${selectedExerciseId}/last-session`, {
             cache: "no-store",
         })
             .then((res) => (res.ok ? res.json() : null))
-            .then((data: { session: LastSessionPayload | null } | null) => {
-                if (cancelled) return;
-                const session = data?.session;
-                if (session && session.sets.length > 0) {
-                    setSets(
-                        session.sets.map((s) =>
-                            makeDraft({
-                                weightKg:
-                                    s.weightKg !== null
-                                        ? String(s.weightKg)
-                                        : "",
-                                reps: s.reps !== null ? String(s.reps) : "",
-                                durationSec:
-                                    s.durationSec !== null
-                                        ? String(s.durationSec)
-                                        : "",
-                            }),
-                        ),
-                    );
-                    setPrefillDate(session.date);
-                } else {
-                    setSets([makeDraft()]);
-                    setPrefillDate(null);
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setSets([makeDraft()]);
-                    setPrefillDate(null);
-                }
-            })
-            .finally(() => {
-                if (!cancelled) setLoadingPrefill(false);
-            });
+            .then((data: { session: LastSession | null } | null) =>
+                loaded(data?.session ?? null),
+            )
+            .catch(() => loaded(null));
 
         return () => {
             cancelled = true;
         };
     }, [selectedExerciseId]);
 
-    const cardioDurationSec = useMemo(
-        () => durationPartsToSeconds(cardioDuration),
-        [cardioDuration],
-    );
-
-    const livePace = useMemo(() => {
-        const d = Number(distanceKm);
-        if (
-            !Number.isFinite(d) ||
-            d <= 0 ||
-            cardioDurationSec === null ||
-            cardioDurationSec <= 0
-        ) {
-            return null;
-        }
-        return formatPace(cardioDurationSec / 60 / d);
-    }, [distanceKm, cardioDurationSec]);
+    const livePace = selectLivePace(state);
 
     function handleAddSet() {
-        setSets((prev) => {
-            const last = prev[prev.length - 1];
-            if (!last) return [makeDraft()];
-            return [
-                ...prev,
-                makeDraft({
-                    weightKg: last.weightKg,
-                    reps: last.reps,
-                    durationSec: last.durationSec,
-                }),
-            ];
-        });
+        dispatch({ type: "addSet" });
     }
 
     function handleRemoveSet(key: string) {
-        setSets((prev) =>
-            prev.length > 1 ? prev.filter((s) => s.key !== key) : prev,
-        );
+        dispatch({ type: "removeSet", key });
     }
 
-    function handleUpdateSet(
-        key: string,
-        field: "weightKg" | "reps" | "durationSec",
-        value: string,
-    ) {
-        setSets((prev) =>
-            prev.map((s) => (s.key === key ? { ...s, [field]: value } : s)),
-        );
+    function handleUpdateSet(key: string, field: SetField, value: string) {
+        dispatch({ type: "updateSet", key, field, value });
     }
 
     const createNewExercise = useCallback(async () => {
@@ -495,7 +298,7 @@ export function QuickLogClient({
             };
             setExercises((prev) => [created, ...prev]);
             onExerciseCreated?.(created);
-            setSelectedExerciseId(created.id);
+            dispatch({ type: "selectExercise", exerciseId: created.id });
             setSearch("");
             setNewExName("");
             setCreatingExercise(false);
@@ -517,63 +320,18 @@ export function QuickLogClient({
         setError(null);
         setConfirmation(null);
 
-        if (mode === "cardio" && cardioDurationSec === null) {
-            setError(
-                "Enter a valid duration (minutes and seconds between 0 and 59).",
-            );
+        const built = buildLogWorkoutCommand(state);
+        if (!built.ok) {
+            setError(built.error);
             return;
         }
-
-        const payload =
-            mode === "menu"
-                ? {
-                      mode: "menu",
-                      date,
-                      items: includedMenuExercises.map((ex) => ({
-                          exerciseId: ex.exerciseId,
-                          sets: ex.sets.map((s) => ({
-                              weightKg:
-                                  s.weightKg === "" ? null : Number(s.weightKg),
-                              reps: s.reps === "" ? null : Number(s.reps),
-                              durationSec:
-                                  s.durationSec === ""
-                                      ? null
-                                      : Number(s.durationSec),
-                              notes: null,
-                          })),
-                      })),
-                  }
-                : mode === "strength"
-                  ? {
-                        mode: "strength",
-                        date,
-                        exerciseId: selectedExerciseId,
-                        sets: sets.map((s, idx) => ({
-                            weightKg:
-                                s.weightKg === "" ? null : Number(s.weightKg),
-                            reps: s.reps === "" ? null : Number(s.reps),
-                            durationSec:
-                                s.durationSec === ""
-                                    ? null
-                                    : Number(s.durationSec),
-                            notes: idx === 0 ? strengthNotes : null,
-                        })),
-                    }
-                  : {
-                        mode: "cardio",
-                        date,
-                        distanceKm: Number(distanceKm),
-                        durationSec: cardioDurationSec,
-                        runType,
-                        notes: cardioNotes,
-                    };
 
         setSubmitting(true);
         try {
             const res = await fetch("/api/workouts", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(built.command),
             });
 
             if (res.status === 401) {
@@ -599,42 +357,25 @@ export function QuickLogClient({
                 onWorkoutsLogged?.(createdSets);
             }
 
-            if (mode === "menu") {
-                setConfirmation(
-                    `Logged ${createdSets.length} ${createdSets.length === 1 ? "set" : "sets"} across ${includedMenuExercises.length} ${includedMenuExercises.length === 1 ? "exercise" : "exercises"}${selectedMenu ? ` (${selectedMenu.name})` : ""}.`,
-                );
-            } else if (mode === "strength") {
-                setStrengthNotes("");
-                setConfirmation(
-                    `Logged ${createdSets.length} ${createdSets.length === 1 ? "set" : "sets"} of ${selectedExercise?.name ?? "exercise"}.`,
-                );
-            } else {
-                setDistanceKm("");
-                setCardioDuration(EMPTY_DURATION_PARTS);
-                setCardioNotes("");
-                setConfirmation(`Logged ${runType} (${distanceKm} km).`);
-            }
+            dispatch({ type: "logged", mode: state.mode });
+            setConfirmation(
+                loggedMessage(state, createdSets.length, {
+                    menu: selectedMenu,
+                    exercise: selectedExercise,
+                }),
+            );
         } catch {
             setError("Network error while saving workout.");
         } finally {
             setSubmitting(false);
         }
-    }, [
-        mode,
-        date,
-        includedMenuExercises,
-        selectedMenu,
-        selectedExerciseId,
-        sets,
-        strengthNotes,
-        distanceKm,
-        cardioDurationSec,
-        runType,
-        cardioNotes,
-        selectedExercise?.name,
-        openUnlockModal,
-        onWorkoutsLogged,
-    ]);
+    }, [state, selectedMenu, selectedExercise, openUnlockModal, onWorkoutsLogged]);
+
+    const submit = selectSubmitButton(state, {
+        menu: selectedMenu,
+        exercise: selectedExercise,
+        submitting,
+    });
 
     function handleFormSubmit(e: React.FormEvent) {
         e.preventDefault();
@@ -675,7 +416,7 @@ export function QuickLogClient({
                             role="tab"
                             aria-selected={mode === "menu"}
                             onClick={() => {
-                                setMode("menu");
+                                dispatch({ type: "setMode", mode: "menu" });
                                 setError(null);
                             }}
                             className={[
@@ -693,7 +434,7 @@ export function QuickLogClient({
                             role="tab"
                             aria-selected={mode === "strength"}
                             onClick={() => {
-                                setMode("strength");
+                                dispatch({ type: "setMode", mode: "strength" });
                                 setError(null);
                             }}
                             className={[
@@ -711,7 +452,7 @@ export function QuickLogClient({
                             role="tab"
                             aria-selected={mode === "cardio"}
                             onClick={() => {
-                                setMode("cardio");
+                                dispatch({ type: "setMode", mode: "cardio" });
                                 setError(null);
                             }}
                             className={[
@@ -731,7 +472,9 @@ export function QuickLogClient({
                         <input
                             type="date"
                             value={date}
-                            onChange={(e) => setDate(e.target.value)}
+                            onChange={(e) =>
+                                dispatch({ type: "setDate", date: e.target.value })
+                            }
                             className="h-9 rounded-lg border border-border bg-control px-2.5 text-sm text-strong tabular-nums focus:border-accent focus:outline-none"
                         />
                     </label>
@@ -1195,9 +938,10 @@ export function QuickLogClient({
                                                         key={ex.id}
                                                         type="button"
                                                         onClick={() =>
-                                                            setSelectedExerciseId(
-                                                                ex.id,
-                                                            )
+                                                            dispatch({
+                                                                type: "selectExercise",
+                                                                exerciseId: ex.id,
+                                                            })
                                                         }
                                                         className={[
                                                             "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
@@ -1377,7 +1121,10 @@ export function QuickLogClient({
                                     type="text"
                                     value={strengthNotes}
                                     onChange={(e) =>
-                                        setStrengthNotes(e.target.value)
+                                        dispatch({
+                                            type: "setStrengthNotes",
+                                            notes: e.target.value,
+                                        })
                                     }
                                     placeholder="Optional notes…"
                                     className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong placeholder:text-faint focus:border-accent focus:outline-none"
@@ -1399,7 +1146,9 @@ export function QuickLogClient({
                                         <button
                                             key={rt}
                                             type="button"
-                                            onClick={() => setRunType(rt)}
+                                            onClick={() =>
+                                                dispatch({ type: "setRunType", runType: rt })
+                                            }
                                             className={[
                                                 "rounded-lg border px-3 py-1.5 text-xs font-medium transition",
                                                 active
@@ -1427,14 +1176,19 @@ export function QuickLogClient({
                                     placeholder="5.00"
                                     value={distanceKm}
                                     onChange={(e) =>
-                                        setDistanceKm(e.target.value)
+                                        dispatch({
+                                            type: "setDistance",
+                                            distanceKm: e.target.value,
+                                        })
                                     }
                                     className="h-11 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong tabular-nums placeholder:text-faint focus:border-accent focus:outline-none"
                                 />
                             </label>
                             <DurationHmsInput
                                 value={cardioDuration}
-                                onChange={setCardioDuration}
+                                onChange={(duration) =>
+                                    dispatch({ type: "setDuration", duration })
+                                }
                                 size="lg"
                             />
                         </div>
@@ -1451,7 +1205,12 @@ export function QuickLogClient({
                         <input
                             type="text"
                             value={cardioNotes}
-                            onChange={(e) => setCardioNotes(e.target.value)}
+                            onChange={(e) =>
+                                dispatch({
+                                    type: "setCardioNotes",
+                                    notes: e.target.value,
+                                })
+                            }
                             placeholder="Optional notes…"
                             className="h-10 w-full rounded-lg border border-border bg-control px-3 text-sm text-strong placeholder:text-faint focus:border-accent focus:outline-none"
                         />
@@ -1473,27 +1232,10 @@ export function QuickLogClient({
 
                 <button
                     type="submit"
-                    disabled={
-                        submitting ||
-                        (mode === "strength" && !selectedExercise) ||
-                        (mode === "menu" &&
-                            (!selectedMenu ||
-                                loadingMenuPrefill ||
-                                includedMenuExercises.length === 0))
-                    }
+                    disabled={submit.disabled}
                     className="h-11 w-full rounded-xl bg-accent px-4 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-50"
                 >
-                    {submitting
-                        ? "Saving…"
-                        : mode === "menu"
-                          ? !selectedMenu
-                              ? "Select a Menu"
-                              : includedMenuExercises.length === 0
-                                ? "Include at least 1 exercise"
-                                : `Save ${totalMenuSets} ${totalMenuSets === 1 ? "Set" : "Sets"} (${includedMenuExercises.length} ${includedMenuExercises.length === 1 ? "Exercise" : "Exercises"})`
-                          : mode === "strength"
-                            ? `Save ${sets.length} ${sets.length === 1 ? "Set" : "Sets"}`
-                            : "Save Run"}
+                    {submit.label}
                 </button>
             </form>
 

@@ -96,6 +96,49 @@ describe("parseLogWorkoutRequest", () => {
             error,
         });
     });
+
+    it("accepts the command itself, as the Quick-Log screen sends it", () => {
+        const sets: LogWorkoutCommand = {
+            kind: "sets",
+            date: "2026-04-05",
+            entries: [
+                { exerciseId: 1, sets: [{ reps: 5 }] },
+                { exerciseId: 2, sets: [{ reps: 8 }] },
+            ],
+        };
+        expect(parsed(sets)).toEqual(sets);
+
+        const run: LogWorkoutCommand = {
+            kind: "run",
+            date: "2026-04-05",
+            exerciseId: null,
+            run: { distanceKm: 5, durationSec: 1500, runType: "Easy Run" },
+        };
+        expect(parsed(run)).toEqual(run);
+        expect(parsed({ ...run, exerciseId: 7 })).toMatchObject({
+            exerciseId: 7,
+        });
+        expect(parsed({ ...run, exerciseId: undefined })).toMatchObject({
+            exerciseId: null,
+        });
+    });
+
+    it.each([
+        [{ kind: "sets", date: "April 5", entries: [] }, "A valid date (YYYY-MM-DD) is required"],
+        [{ kind: "sets", date: "2026-04-05", entries: [] }, "Include at least one exercise to log"],
+        [{ kind: "sets", date: "2026-04-05" }, "Include at least one exercise to log"],
+        [{ kind: "sets", date: "2026-04-05", entries: ["x"] }, "Exercise entry 1 is invalid"],
+        [{ kind: "sets", date: "2026-04-05", entries: [{ exerciseId: 0, sets: [] }] }, "Exercise entry 1 has an invalid exercise"],
+        [{ kind: "run", date: "2026-04-05", exerciseId: null }, "Include the run to log"],
+        [{ kind: "run", date: "2026-04-05", exerciseId: null, run: [] }, "Include the run to log"],
+        [{ kind: "lift", date: "2026-04-05" }, 'Mode must be "menu", "strength", or "cardio"'],
+    ])("refuses the command %j", (body, error) => {
+        expect(parseLogWorkoutRequest(body)).toEqual({
+            ok: false,
+            reason: "invalid",
+            error,
+        });
+    });
 });
 
 describe("logWorkout", () => {
