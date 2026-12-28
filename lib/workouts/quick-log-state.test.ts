@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    applyToAllButton,
     buildLogWorkoutCommand,
     draftSetError,
     effectiveMenuId,
@@ -199,6 +200,69 @@ describe("menu drafts", () => {
         expect(menuSignature(pushDay)).not.toBe(
             menuSignature({ ...pushDay, items: pushDay.items.slice(1) }),
         );
+    });
+});
+
+describe("apply set 1 to all sets", () => {
+    it("copies set 1 exactly into every other strength set, keeping keys", () => {
+        let state = run(
+            start(),
+            { type: "strengthPrefillStarted" },
+            {
+                type: "strengthPrefillLoaded",
+                exerciseId: 1,
+                session: {
+                    date: "2026-12-20",
+                    sets: [
+                        { weightKg: 60, reps: 8, durationSec: null },
+                        { weightKg: 55, reps: 10, durationSec: 30 },
+                        { weightKg: 50, reps: 12, durationSec: null },
+                    ],
+                },
+            },
+        );
+        const keys = state.strength.sets.map((s) => s.key);
+        expect(applyToAllButton(state.strength.sets)).toBe("enabled");
+
+        state = run(state, { type: "applySetToAll" });
+        expect(values(state)).toEqual([
+            { weightKg: "60", reps: "8", durationSec: "" },
+            { weightKg: "60", reps: "8", durationSec: "" },
+            { weightKg: "60", reps: "8", durationSec: "" },
+        ]);
+        expect(state.strength.sets.map((s) => s.key)).toEqual(keys);
+        expect(applyToAllButton(state.strength.sets)).toBe("disabled");
+        expect(run(state, { type: "applySetToAll" })).toBe(state);
+    });
+
+    it("hides the button with one set and leaves a lone set alone", () => {
+        const state = start();
+        expect(applyToAllButton(state.strength.sets)).toBe("hidden");
+        expect(run(state, { type: "applySetToAll" })).toBe(state);
+    });
+
+    it("copies within one Menu exercise only", () => {
+        let state = loadedMenu(start({ hasMenus: true }));
+        const pushUpKey = state.menu.drafts[1].sets[0].key;
+        state = run(
+            state,
+            { type: "updateMenuSet", exerciseId: 2, key: pushUpKey, field: "reps", value: "15" },
+            { type: "addMenuSet", exerciseId: 2 },
+            { type: "updateMenuSet", exerciseId: 2, key: pushUpKey, field: "reps", value: "20" },
+        );
+        const bench = state.menu.drafts[0].sets[0].key;
+        state = run(state, { type: "updateMenuSet", exerciseId: 1, key: bench, field: "weightKg", value: "65" });
+        expect(applyToAllButton(state.menu.drafts[0].sets)).toBe("enabled");
+
+        state = run(state, { type: "applyMenuSetToAll", exerciseId: 1 });
+        expect(state.menu.drafts[0].sets.map((s) => [s.weightKg, s.reps])).toEqual([
+            ["65", "5"],
+            ["65", "5"],
+        ]);
+        expect(state.menu.drafts[1].sets.map((s) => s.reps)).toEqual(["20", "15"]);
+        expect(applyToAllButton(state.menu.drafts[0].sets)).toBe("disabled");
+        expect(run(state, { type: "applyMenuSetToAll", exerciseId: 1 })).toBe(state);
+        expect(run(state, { type: "applyMenuSetToAll", exerciseId: 99 })).toBe(state);
     });
 });
 

@@ -98,6 +98,8 @@ export type QuickLogAction =
     | { type: "addSet" }
     | { type: "removeSet"; key: string }
     | { type: "updateSet"; key: string; field: SetField; value: string }
+    /** Copy set 1's measures into every other strength set. */
+    | { type: "applySetToAll" }
     | { type: "setStrengthNotes"; notes: string }
     | {
           type: "menuPrefillLoaded";
@@ -107,6 +109,8 @@ export type QuickLogAction =
     | { type: "toggleMenuExercise"; exerciseId: number }
     | { type: "addMenuSet"; exerciseId: number }
     | { type: "removeMenuSet"; exerciseId: number; key: string }
+    /** Copy set 1's measures into every other set of one Menu exercise. */
+    | { type: "applyMenuSetToAll"; exerciseId: number }
     | {
           type: "updateMenuSet";
           exerciseId: number;
@@ -218,6 +222,35 @@ function updateSet(
     return sets.map((s) => (s.key === key ? { ...s, [field]: value } : s));
 }
 
+const sameMeasures = (a: SetDraft, b: SetDraft) =>
+    a.weightKg === b.weightKg &&
+    a.reps === b.reps &&
+    a.durationSec === b.durationSec;
+
+/**
+ * Every set takes set 1's measures exactly, blanks included; keys stay. Sets
+ * that already match keep their identity, so nothing changes when all do.
+ */
+function applyFirstToAll(sets: SetDraft[]): SetDraft[] {
+    const first = sets[0];
+    if (!first || sets.every((s) => sameMeasures(s, first))) return sets;
+    return sets.map((s) =>
+        sameMeasures(s, first) ? s : { key: s.key, ...measuresOf(first) },
+    );
+}
+
+/**
+ * The "Apply to all sets" button under set 1: hidden with only one set,
+ * disabled while every set already matches set 1.
+ */
+export function applyToAllButton(
+    sets: readonly SetDraft[],
+): "hidden" | "disabled" | "enabled" {
+    if (sets.length < 2) return "hidden";
+    const first = sets[0];
+    return sets.every((s) => sameMeasures(s, first)) ? "disabled" : "enabled";
+}
+
 function mapDraft(
     state: QuickLogState,
     exerciseId: number,
@@ -306,6 +339,11 @@ export function quickLogReducer(
                     ),
                 },
             };
+        case "applySetToAll": {
+            const sets = applyFirstToAll(state.strength.sets);
+            if (sets === state.strength.sets) return state;
+            return { ...state, strength: { ...state.strength, sets } };
+        }
         case "setStrengthNotes":
             return {
                 ...state,
@@ -354,6 +392,18 @@ export function quickLogReducer(
                 ...d,
                 sets: removeSet(d.sets, action.key),
             }));
+        case "applyMenuSetToAll": {
+            const draft = state.menu.drafts.find(
+                (d) => d.exerciseId === action.exerciseId,
+            );
+            if (!draft || applyFirstToAll(draft.sets) === draft.sets) {
+                return state;
+            }
+            return mapDraft(state, action.exerciseId, (d) => ({
+                ...d,
+                sets: applyFirstToAll(d.sets),
+            }));
+        }
         case "updateMenuSet":
             return mapDraft(state, action.exerciseId, (d) => ({
                 ...d,
