@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import {
+    Fragment,
+    useCallback,
+    useEffect,
+    useMemo,
+    useReducer,
+    useState,
+} from "react";
 import {
     Activity,
     CheckCircle2,
@@ -38,6 +45,7 @@ import {
     type LastSession,
     type SetField,
 } from "@/lib/workouts/quick-log-state";
+import { ApplyToAllSetsButton } from "./apply-to-all-sets-button";
 import { useAuth } from "./auth-provider";
 import { DurationHmsInput } from "./duration-hms-input";
 import { RecentWorkoutsFeed } from "./recent-workouts-feed";
@@ -208,6 +216,10 @@ export function QuickLogClient({
         dispatch({ type: "addMenuSet", exerciseId });
     }
 
+    function handleApplyMenuSetToAll(exerciseId: number) {
+        dispatch({ type: "applyMenuSetToAll", exerciseId });
+    }
+
     function handleRemoveMenuSet(exerciseId: number, key: string) {
         dispatch({ type: "removeMenuSet", exerciseId, key });
     }
@@ -254,6 +266,10 @@ export function QuickLogClient({
 
     function handleAddSet() {
         dispatch({ type: "addSet" });
+    }
+
+    function handleApplySetToAll() {
+        dispatch({ type: "applySetToAll" });
     }
 
     function handleRemoveSet(key: string) {
@@ -623,50 +639,58 @@ export function QuickLogClient({
                                                     <div className="mt-3 space-y-2">
                                                         {ex.sets.map(
                                                             (row, idx) => (
-                                                                <div
-                                                                    key={
-                                                                        row.key
-                                                                    }
-                                                                    className="flex items-center gap-2"
-                                                                >
-                                                                    <span className="w-7 text-center text-xs font-medium text-muted tabular-nums">
-                                                                        #
-                                                                        {idx +
-                                                                            1}
-                                                                    </span>
+                                                                <Fragment key={row.key}>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="w-7 text-center text-xs font-medium text-muted tabular-nums">
+                                                                            #
+                                                                            {idx +
+                                                                                1}
+                                                                        </span>
 
-                                                                    <SetMeasureInputs
-                                                                        trackingType={ex.trackingType}
-                                                                        row={row}
-                                                                        labelPrefix={`${ex.exerciseName} set ${idx + 1}`}
-                                                                        onChange={(field, value) =>
-                                                                            handleUpdateMenuSet(
-                                                                                ex.exerciseId,
-                                                                                row.key,
-                                                                                field,
-                                                                                value,
-                                                                            )
-                                                                        }
-                                                                    />
-
-                                                                    {ex.sets
-                                                                        .length >
-                                                                    1 ? (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                handleRemoveMenuSet(
+                                                                        <SetMeasureInputs
+                                                                            trackingType={ex.trackingType}
+                                                                            row={row}
+                                                                            labelPrefix={`${ex.exerciseName} set ${idx + 1}`}
+                                                                            onChange={(field, value) =>
+                                                                                handleUpdateMenuSet(
                                                                                     ex.exerciseId,
                                                                                     row.key,
+                                                                                    field,
+                                                                                    value,
                                                                                 )
                                                                             }
-                                                                            aria-label={`Remove ${ex.exerciseName} set ${idx + 1}`}
-                                                                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted transition hover:bg-danger-soft hover:text-danger"
-                                                                        >
-                                                                            <Trash2 className="h-4 w-4" />
-                                                                        </button>
+                                                                        />
+
+                                                                        {ex.sets
+                                                                            .length >
+                                                                        1 ? (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    handleRemoveMenuSet(
+                                                                                        ex.exerciseId,
+                                                                                        row.key,
+                                                                                    )
+                                                                                }
+                                                                                aria-label={`Remove ${ex.exerciseName} set ${idx + 1}`}
+                                                                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted transition hover:bg-danger-soft hover:text-danger"
+                                                                            >
+                                                                                <Trash2 className="h-4 w-4" />
+                                                                            </button>
+                                                                        ) : null}
+                                                                    </div>
+                                                                    {idx === 0 ? (
+                                                                        <ApplyToAllSetsButton
+                                                                            sets={ex.sets}
+                                                                            ariaLabel={`Apply ${ex.exerciseName} set 1 to all sets`}
+                                                                            onApply={() =>
+                                                                                handleApplyMenuSetToAll(
+                                                                                    ex.exerciseId,
+                                                                                )
+                                                                            }
+                                                                        />
                                                                     ) : null}
-                                                                </div>
+                                                                </Fragment>
                                                             ),
                                                         )}
 
@@ -897,36 +921,42 @@ export function QuickLogClient({
 
                                 <div className="space-y-2">
                                     {sets.map((row, idx) => (
-                                        <div
-                                            key={row.key}
-                                            className="flex items-center gap-2"
-                                        >
-                                            <span className="w-7 text-center text-xs font-medium text-muted tabular-nums">
-                                                #{idx + 1}
-                                            </span>
+                                        <Fragment key={row.key}>
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-7 text-center text-xs font-medium text-muted tabular-nums">
+                                                    #{idx + 1}
+                                                </span>
 
-                                            <SetMeasureInputs
-                                                trackingType={selectedExercise.trackingType}
-                                                row={row}
-                                                labelPrefix={`Set ${idx + 1}`}
-                                                onChange={(field, value) =>
-                                                    handleUpdateSet(row.key, field, value)
-                                                }
-                                            />
-
-                                            {sets.length > 1 ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        handleRemoveSet(row.key)
+                                                <SetMeasureInputs
+                                                    trackingType={selectedExercise.trackingType}
+                                                    row={row}
+                                                    labelPrefix={`Set ${idx + 1}`}
+                                                    onChange={(field, value) =>
+                                                        handleUpdateSet(row.key, field, value)
                                                     }
-                                                    aria-label={`Remove set ${idx + 1}`}
-                                                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted transition hover:bg-danger-soft hover:text-danger"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
+                                                />
+
+                                                {sets.length > 1 ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleRemoveSet(row.key)
+                                                        }
+                                                        aria-label={`Remove set ${idx + 1}`}
+                                                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted transition hover:bg-danger-soft hover:text-danger"
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </button>
+                                                ) : null}
+                                            </div>
+                                            {idx === 0 ? (
+                                                <ApplyToAllSetsButton
+                                                    sets={sets}
+                                                    ariaLabel="Apply set 1 to all sets"
+                                                    onApply={handleApplySetToAll}
+                                                />
                                             ) : null}
-                                        </div>
+                                        </Fragment>
                                     ))}
                                 </div>
 
